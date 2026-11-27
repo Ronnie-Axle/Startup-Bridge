@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
-import 'package:startup_bridge/data/repositories/document_repository.dart';
+import 'package:startup_bridge/data/repositories/document_repository.dart'
+    show DocumentRepository, DocumentType, PlatformFile;
 
 // ── Events ───────────────────────────────────────────────────────────────────
 
@@ -13,7 +13,7 @@ abstract class DocumentUploadEvent extends Equatable {
 
 class UploadDocumentRequested extends DocumentUploadEvent {
   final String startupId;
-  final File file;
+  final PlatformFile file; // web-safe: works on all platforms
   final DocumentType docType;
 
   const UploadDocumentRequested({
@@ -23,7 +23,7 @@ class UploadDocumentRequested extends DocumentUploadEvent {
   });
 
   @override
-  List<Object?> get props => [startupId, file.path, docType];
+  List<Object?> get props => [startupId, file.name, docType];
 }
 
 // ── States ───────────────────────────────────────────────────────────────────
@@ -73,14 +73,12 @@ class DocumentUploadBloc
   ) async {
     emit(const DocumentUploadInProgress(0.0));
     try {
-      final documentId = await _repository.uploadDocument(
+      final documentId = await _repository.uploadPlatformFile(
         startupId: event.startupId,
         file: event.file,
         docType: event.docType,
         onProgress: (sent, total) {
-          if (total > 0) {
-            emit(DocumentUploadInProgress(sent / total));
-          }
+          if (total > 0) emit(DocumentUploadInProgress(sent / total));
         },
       );
       emit(DocumentUploadSuccess(documentId));

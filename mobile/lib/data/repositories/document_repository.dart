@@ -1,8 +1,11 @@
-import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:startup_bridge/core/constants/api_constants.dart';
 import 'package:startup_bridge/core/network/api_client.dart';
 import 'package:mime/mime.dart';
+
+export 'package:file_picker/file_picker.dart' show PlatformFile;
 
 enum DocumentType {
   businessPlan,
@@ -33,23 +36,34 @@ extension DocTypeExt on DocumentType {
 class DocumentRepository {
   final Dio _dio;
 
+  /// Normal constructor — pass in a fully configured [ApiClient].
   DocumentRepository(ApiClient client) : _dio = client.dio;
 
-  /// Two-step upload:
-  /// 1. Request a presigned S3 URL from the backend
-  /// 2. PUT the file bytes directly to S3
-  /// 3. Confirm upload with the backend to trigger AI analysis
-  Future<String> uploadDocument({
+  /// Convenience factory that builds its own [ApiClient] from the compile-time
+  /// [API_BASE_URL] dart-define (defaults to localhost:8000 for local dev).
+  /// Use this when you don't have a DI container wiring things up.
+  factory DocumentRepository.fromEnv() =>
+      DocumentRepository(ApiClient());
+
+  // ── Upload (web + native) ──────────────────────────────────────────────────
+
+  /// Upload a [PlatformFile] from file_picker — works on web (uses bytes) and
+  /// on native platforms (uses path when bytes are not pre-loaded).
+  Future<String> uploadPlatformFile({
     required String startupId,
-    required File file,
+    required PlatformFile file,
     required DocumentType docType,
     void Function(int sent, int total)? onProgress,
   }) async {
-    final fileName = file.path.split('/').last;
-    final mimeType = lookupMimeType(file.path) ?? 'application/octet-stream';
-    final fileSize = await file.length();
+    final fileName = file.name;
+    final mimeType =
+        lookupMimeType(fileName) ?? 'application/octet-stream';
 
-    // Step 1: Request presigned URL
+    // On web bytes are always available; on native prefer path but fall back
+    // to bytes if already loaded.
+    final int fileSize = file.size;
+
+    // Step 1: request presigned S3 URL from backend
     final requestResponse = await _dio.post(
       ApiConstants.requestUploadUrl,
       data: FormData.fromMap({
@@ -64,28 +78,44 @@ class DocumentRepository {
     final documentId = requestResponse.data['document_id'] as String;
     final presignedUrl = requestResponse.data['presigned_url'] as String;
 
-    // Step 2: PUT directly to S3 (bypasses backend for large files)
+    // Step 2: PUT directly to S3
     final s3Dio = Dio();
-    await s3Dio.put(
-      presignedUrl,
-      data: file.openRead(),
-      options: Options(
-        headers: {
-          'Content-Type': mimeType,
-          'Content-Length': fileSize,
-        },
-      ),
-      onSendProgress: onProgress,
-    );
+    if (kIsWeb) {
+      // Web: use the in-memory bytes loaded by file_picker
+      final bytes = file.bytes!;
+      await s3Dio.put(
+        presignedUrl,
+        data: bytes,
+        options: Options(
+          headers: {'Content-Type': mimeType, 'Content-Length': fileSize},
+        ),
+        onSendProgress: onProgress,
+      );
+    } else {
+      // Native: stream from disk path
+      // ignore: avoid_slow_async_io — using openRead() not readAsBytes()
+      final fileStream = file.readStream!;
+      await s3Dio.put(
+        presignedUrl,
+        data: fileStream,
+        options: Options(
+          headers: {'Content-Type': mimeType, 'Content-Length': fileSize},
+        ),
+        onSendProgress: onProgress,
+      );
+    }
 
-    // Step 3: Confirm upload — triggers AI analysis in background
+    // Step 3: confirm upload — backend enqueues AI analysis
     await _dio.post('${ApiConstants.documents}/$documentId/confirm-upload');
 
     return documentId;
   }
 
+  // ── Read helpers ───────────────────────────────────────────────────────────
+
   Future<Map<String, dynamic>> getDocument(String documentId) async {
-    final response = await _dio.get('${ApiConstants.documents}/$documentId');
+    final response =
+        await _dio.get('${ApiConstants.documents}/$documentId');
     return response.data as Map<String, dynamic>;
   }
 

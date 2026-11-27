@@ -1,9 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:startup_bridge/core/theme/app_theme.dart';
+import 'package:startup_bridge/core/widgets/app_shell.dart';
+
+import 'package:startup_bridge/presentation/screens/welcome/welcome_screen.dart';
+import 'package:startup_bridge/presentation/screens/auth/login_screen.dart';
 import 'package:startup_bridge/presentation/screens/home/home_screen.dart';
-import 'package:startup_bridge/presentation/screens/compliance/compliance_dashboard_screen.dart';
+import 'package:startup_bridge/presentation/screens/documents/documents_library_screen.dart';
 import 'package:startup_bridge/presentation/screens/documents/document_upload_screen.dart';
+import 'package:startup_bridge/presentation/screens/documents/document_detail_screen.dart';
+import 'package:startup_bridge/presentation/screens/compliance/compliance_dashboard_screen.dart';
+import 'package:startup_bridge/presentation/screens/compliance/desk_detail_screen.dart';
+import 'package:startup_bridge/presentation/screens/investor/investor_matching_screen.dart';
+import 'package:startup_bridge/presentation/screens/profile/startup_profile_screen.dart';
+import 'package:startup_bridge/presentation/screens/settings/settings_screen.dart';
+import 'package:startup_bridge/presentation/screens/offline/offline_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -11,23 +22,66 @@ void main() {
 }
 
 final _router = GoRouter(
-  initialLocation: '/',
+  initialLocation: '/welcome',
   routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const HomeScreen(),
-    ),
-    GoRoute(
-      path: '/compliance/:startupId',
-      builder: (context, state) => ComplianceDashboardScreen(
-        startupId: state.pathParameters['startupId']!,
-      ),
-    ),
-    GoRoute(
-      path: '/upload/:startupId',
-      builder: (context, state) => DocumentUploadScreen(
-        startupId: state.pathParameters['startupId']!,
-      ),
+    // ── Pre-auth screens (no shell) ──────────────────────────────────────────
+    GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
+    GoRoute(path: '/login',   builder: (_, __) => const LoginScreen()),
+    GoRoute(path: '/offline', builder: (_, __) => const OfflineScreen()),
+
+    // ── Authenticated shell ──────────────────────────────────────────────────
+    ShellRoute(
+      builder: (context, state, child) => AppShell(child: child),
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const HomeScreen(),
+        ),
+        GoRoute(
+          path: '/docs',
+          builder: (_, s) => DocumentsLibraryScreen(
+              startupId: s.uri.queryParameters['startupId'] ?? 'demo-startup'),
+          routes: [
+            GoRoute(
+              path: 'upload/:startupId',
+              builder: (_, s) => DocumentUploadScreen(
+                  startupId: s.pathParameters['startupId']!),
+            ),
+            GoRoute(
+              path: 'detail/:documentId',
+              builder: (_, s) => DocumentDetailScreen(
+                  documentId: s.pathParameters['documentId']!),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: '/compliance',
+          builder: (_, s) => ComplianceDashboardScreen(
+              startupId: s.uri.queryParameters['startupId'] ?? 'demo-startup'),
+          routes: [
+            GoRoute(
+              path: 'desk/:code',
+              builder: (_, s) => DeskDetailScreen(
+                deskCode: s.pathParameters['code']!,
+                startupId: s.uri.queryParameters['startupId'] ?? 'demo-startup',
+              ),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: '/investors',
+          builder: (_, s) => InvestorMatchingScreen(
+              startupId: s.uri.queryParameters['startupId'] ?? 'demo-startup'),
+        ),
+        GoRoute(
+          path: '/profile',
+          builder: (_, __) => const StartupProfileScreen(),
+        ),
+        GoRoute(
+          path: '/settings',
+          builder: (_, __) => const SettingsScreen(),
+        ),
+      ],
     ),
   ],
 );
