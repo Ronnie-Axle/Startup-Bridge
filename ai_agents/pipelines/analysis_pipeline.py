@@ -5,9 +5,9 @@ Full analysis pipeline orchestrating:
   3. Investor matching
 """
 import asyncio
-from ai_agents.agents.document_extractor import DocumentExtractorAgent, ExtractedDocumentData
-from ai_agents.agents.compliance_router import ComplianceRouterAgent, ComplianceRoutingResult
-from ai_agents.agents.investor_matcher import InvestorMatcherAgent, InvestorMatchResult
+from agents.document_extractor import DocumentExtractorAgent, ExtractedDocumentData
+from agents.compliance_router import ComplianceRouterAgent, ComplianceRoutingResult
+from agents.investor_matcher import InvestorMatcherAgent, InvestorMatchResult
 from pydantic import BaseModel
 from typing import List, Optional
 

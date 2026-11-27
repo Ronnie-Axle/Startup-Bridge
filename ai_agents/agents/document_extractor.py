@@ -3,7 +3,7 @@ Document Extractor Agent
 Reads uploaded PDFs/DOCX/images and extracts structured fields
 relevant to Ugandan regulatory compliance.
 """
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.prompts import ChatPromptTemplate
 from langchain.output_parsers import PydanticOutputParser
 from pydantic import BaseModel, Field
@@ -11,6 +11,9 @@ from typing import Optional, List
 import PyPDF2
 import docx
 import io
+import os
+
+_GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
 
 
 class ExtractedDocumentData(BaseModel):
@@ -29,8 +32,8 @@ class ExtractedDocumentData(BaseModel):
 
 
 class DocumentExtractorAgent:
-    def __init__(self, model: str = "gpt-4o"):
-        self.llm = ChatOpenAI(model=model, temperature=0)
+    def __init__(self, model: str = "gemini-2.0-flash"):
+        self.llm = ChatGoogleGenerativeAI(model=model, temperature=0, google_api_key=_GOOGLE_API_KEY)
         self.parser = PydanticOutputParser(pydantic_object=ExtractedDocumentData)
         self.prompt = ChatPromptTemplate.from_messages([
             (

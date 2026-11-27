@@ -6,8 +6,8 @@ Called by the backend via internal HTTP.
 from fastapi import FastAPI, HTTPException, Header, Depends
 from pydantic import BaseModel
 from typing import Optional, List
-from ai_agents.pipelines.analysis_pipeline import AnalysisPipeline, PipelineInput
-from ai_agents.agents.document_extractor import DocumentExtractorAgent
+from pipelines.analysis_pipeline import AnalysisPipeline, PipelineInput
+from agents.document_extractor import DocumentExtractorAgent
 import os
 import httpx
 
@@ -98,7 +98,7 @@ async def run_full_analysis(req: StartupAnalysisRequest):
 @app.post("/match/investors", dependencies=[Depends(verify_api_key)])
 async def match_investors(req: StartupAnalysisRequest):
     """Run investor matching only (no document extraction)."""
-    from ai_agents.agents.investor_matcher import InvestorMatcherAgent
+    from agents.investor_matcher import InvestorMatcherAgent
     matcher = InvestorMatcherAgent()
     result = await matcher.match(
         startup_id=req.startup_id,

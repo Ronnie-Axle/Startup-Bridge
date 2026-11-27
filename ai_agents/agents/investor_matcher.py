@@ -3,11 +3,14 @@ Investor Matcher Agent
 Takes a startup profile + compliance result and ranks investor profiles
 using semantic similarity + rule-based filtering.
 """
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import numpy as np
+import os
+
+_GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
 
 
 class InvestorMatchScore(BaseModel):
@@ -27,9 +30,9 @@ class InvestorMatchResult(BaseModel):
 
 
 class InvestorMatcherAgent:
-    def __init__(self, model: str = "gpt-4o"):
-        self.llm = ChatOpenAI(model=model, temperature=0.2)
-        self.embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+    def __init__(self, model: str = "gemini-2.0-flash"):
+        self.llm = ChatGoogleGenerativeAI(model=model, temperature=0.2, google_api_key=_GOOGLE_API_KEY)
+        self.embeddings = GoogleGenerativeAIEmbeddings(model="models/text-embedding-004", google_api_key=_GOOGLE_API_KEY)
         self.rationale_prompt = ChatPromptTemplate.from_messages([
             (
                 "system",

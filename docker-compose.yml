@@ -1,9 +1,7 @@
-version: "3.9"
-
 services:
   # ── PostgreSQL ──────────────────────────────────────────────────────────────
   db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -12,7 +10,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
@@ -33,7 +31,7 @@ services:
 
   # ── MinIO (S3-compatible object storage for local dev) ───────────────────────
   minio:
-    image: minio/minio:latest
+    image: coollabsio/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -45,7 +43,7 @@ services:
       - "9000:9000"
       - "9001:9001"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD-SHELL", "mc ready local || exit 1"]
       interval: 30s
       timeout: 20s
       retries: 3
@@ -100,7 +98,8 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GOOGLE_API_KEY: ${GEMINI_API_KEY}   # langchain-google-genai reads GOOGLE_API_KEY
       AI_AGENT_API_KEY: ${AI_AGENT_API_KEY}
       BACKEND_URL: http://backend:8000
     ports:
@@ -118,7 +117,6 @@ services:
       - "443:443"
     volumes:
       - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./infra/nginx/certs:/etc/nginx/certs:ro
     depends_on:
       - backend
       - ai_agents

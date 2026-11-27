@@ -12,7 +12,7 @@ psycopg2-binary==2.9.9    # sync driver for alembic migrations
 # Auth & Security
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
-pydantic==2.7.1
+pydantic>=2.7.4,<3.0.0
 pydantic-settings==2.3.0
 email-validator==2.1.1
 
@@ -21,19 +21,11 @@ boto3==1.34.100
 
 # Task Queue
 celery==5.4.0
-redis==5.0.4
+redis>=6.1.0
+packaging>=24.0
 
 # HTTP client
 httpx==0.27.0
-
-# AI / LLM
-openai==1.30.1
-langchain==0.2.1
-langchain-openai==0.1.8
-langchain-community==0.2.1
-pypdf2==3.0.1
-python-docx==1.1.0
-pillow==10.3.0           # for image-based document processing
 
 # Observability
 prometheus-fastapi-instrumentator==6.1.0
