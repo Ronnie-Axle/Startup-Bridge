@@ -15,6 +15,11 @@ import 'package:startup_bridge/presentation/screens/investor/investor_matching_s
 import 'package:startup_bridge/presentation/screens/profile/startup_profile_screen.dart';
 import 'package:startup_bridge/presentation/screens/settings/settings_screen.dart';
 import 'package:startup_bridge/presentation/screens/offline/offline_screen.dart';
+import 'package:startup_bridge/presentation/screens/register/register_wizard_screen.dart';
+import 'package:startup_bridge/presentation/screens/role_select/role_select_screen.dart';
+import 'package:startup_bridge/presentation/screens/investor/investor_dashboard_screen.dart';
+import 'package:startup_bridge/presentation/screens/startups/startup_detail_screen.dart';
+import 'package:startup_bridge/presentation/screens/investor/connection_request_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,10 +29,29 @@ void main() {
 final _router = GoRouter(
   initialLocation: '/welcome',
   routes: [
-    // ── Pre-auth screens (no shell) ──────────────────────────────────────────
-    GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
-    GoRoute(path: '/login',   builder: (_, __) => const LoginScreen()),
-    GoRoute(path: '/offline', builder: (_, __) => const OfflineScreen()),
+    // ── Pre-auth / role screens (no shell) ──────────────────────────────────
+    GoRoute(path: '/welcome',  builder: (_, __) => const WelcomeScreen()),
+    GoRoute(path: '/login',    builder: (_, __) => const LoginScreen()),
+    GoRoute(path: '/offline',  builder: (_, __) => const OfflineScreen()),
+    GoRoute(path: '/register',           builder: (_, __) => const RegisterWizardScreen()),
+    GoRoute(path: '/startup/onboarding', builder: (_, __) => const RegisterWizardScreen()),
+    GoRoute(path: '/role-select',        builder: (_, __) => const RoleSelectScreen()),
+
+    // ── Investor portal (own shell-free experience) ──────────────────────────
+    GoRoute(
+      path: '/investor/dashboard',
+      builder: (_, __) => const InvestorDashboardScreen(),
+    ),
+    GoRoute(
+      path: '/startups/:id',
+      builder: (_, s) => StartupDetailScreen(
+          startupId: s.pathParameters['id']!),
+    ),
+    GoRoute(
+      path: '/startups/:id/connect',
+      builder: (_, s) => ConnectionRequestScreen(
+          startupId: s.pathParameters['id']!),
+    ),
 
     // ── Authenticated shell ──────────────────────────────────────────────────
     ShellRoute(

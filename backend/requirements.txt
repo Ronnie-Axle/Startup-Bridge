@@ -1,23 +1,23 @@
 # Web framework
-fastapi==0.111.0
-uvicorn[standard]==0.29.0
-python-multipart==0.0.9
+fastapi==0.115.0
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
 
 # Database
-sqlalchemy==2.0.30
-alembic==1.13.1
-asyncpg==0.29.0           # async PostgreSQL driver
-psycopg2-binary==2.9.9    # sync driver for alembic migrations
+sqlalchemy>=2.0.52
+alembic==1.14.0
+asyncpg>=0.32.0           # async PostgreSQL driver
+psycopg2-binary==2.9.13    # sync driver for alembic migrations
 
 # Auth & Security
-python-jose[cryptography]==3.3.0
+python-jose[cryptography]==3.4.0
 passlib[bcrypt]==1.7.4
-pydantic>=2.7.4,<3.0.0
-pydantic-settings==2.3.0
-email-validator==2.1.1
+pydantic>=2.10.0,<3.0.0
+pydantic-settings==2.7.0
+email-validator==2.2.0
 
 # Storage
-boto3==1.34.100
+boto3==1.36.0
 
 # Task Queue
 celery==5.4.0
@@ -25,8 +25,8 @@ redis>=6.1.0
 packaging>=24.0
 
 # HTTP client
-httpx==0.27.0
+httpx==0.28.0
 
 # Observability
-prometheus-fastapi-instrumentator==6.1.0
-structlog==24.1.0
+prometheus-fastapi-instrumentator==7.0.0
+structlog==25.1.0

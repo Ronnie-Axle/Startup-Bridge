@@ -39,6 +39,7 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
     final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     return Scaffold(
+      backgroundColor: AppTokens.canvas,
       appBar: AppBar(
         title: const Text('Documents'),
         actions: [
@@ -121,7 +122,7 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.folder_open, size: 48,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.4)),
+                            color: AppTokens.textDisabled),
                         const SizedBox(height: AppTokens.sp8),
                         const Text('No documents match your filter.'),
                       ],

@@ -1,0 +1,256 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:startup_bridge/core/theme/app_tokens.dart';
+import 'package:startup_bridge/core/widgets/page_wrapper.dart';
+import 'package:startup_bridge/data/models/registration_model.dart';
+import 'package:startup_bridge/presentation/screens/register/wizard_widgets.dart';
+import 'package:startup_bridge/presentation/screens/register/steps/step1_identity.dart';
+import 'package:startup_bridge/presentation/screens/register/steps/step2_targets.dart';
+import 'package:startup_bridge/presentation/screens/register/steps/step3_stakeholders.dart';
+
+const _stepLabels = ['Identity', 'Targets', 'Stakeholders'];
+
+class RegisterWizardScreen extends StatefulWidget {
+  /// When non-null, pre-populates the wizard from an existing charter (edit mode).
+  final StartupCharter? initial;
+  const RegisterWizardScreen({super.key, this.initial});
+
+  @override
+  State<RegisterWizardScreen> createState() => _RegisterWizardScreenState();
+}
+
+class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
+  late StartupCharter _charter;
+  int  _step      = 0;
+  bool _saving    = false;
+
+  final _pageCtrl = PageController();
+  final _step1Key = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _charter = widget.initial ?? StartupCharter.empty();
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  // ── Validation ───────────────────────────────────────────────────────────
+
+  String? _validate() {
+    if (_step == 0) {
+      if (_charter.name.trim().isEmpty) return 'Startup name is required.';
+      if (_charter.sector.trim().isEmpty) return 'Sector is required.';
+    }
+    return null;
+  }
+
+  // ── Navigation ───────────────────────────────────────────────────────────
+
+  void _goTo(int target) {
+    setState(() => _step = target);
+    _pageCtrl.animateToPage(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  void _next() {
+    final err = _validate();
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(err),
+          backgroundColor: AppTokens.statusRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (_step < _stepLabels.length - 1) {
+      _goTo(_step + 1);
+    } else {
+      _complete();
+    }
+  }
+
+  void _back() {
+    if (_step > 0) _goTo(_step - 1);
+  }
+
+  // ── Submission ───────────────────────────────────────────────────────────
+
+  Future<void> _complete() async {
+    setState(() => _saving = true);
+    // TODO: POST /startups with _charter.toJson()
+    await Future.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
+    setState(() => _saving = false);
+    _showSuccessSheet();
+  }
+
+  void _showSuccessSheet() {
+    showModalBottomSheet(
+      context: context,
+      isDismissible: false,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppTokens.r24)),
+      ),
+      builder: (_) => _SuccessSheet(
+        name: _charter.name,
+        onGoHome: () {
+          Navigator.of(context).pop();
+          context.go('/');
+        },
+        onViewProfile: () {
+          Navigator.of(context).pop();
+          context.go('/profile');
+        },
+      ),
+    );
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
+
+    return Scaffold(
+      backgroundColor: AppTokens.canvas,
+      appBar: AppBar(
+        leading: _step == 0
+            ? BackButton(onPressed: () => context.pop())
+            : null,
+        title: Text(
+          widget.initial != null
+              ? 'Edit Startup Charter'
+              : 'Register Your Startup',
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(3),
+          child: WizardProgress(current: _step, total: _stepLabels.length),
+        ),
+      ),
+      body: PageWrapper(
+        child: Column(
+          children: [
+            // ── Step indicator ──────────────────────────────────────────
+            WizardStepIndicator(
+              currentStep: _step,
+              totalSteps: _stepLabels.length,
+              labels: _stepLabels,
+            ),
+
+            // ── Page content ────────────────────────────────────────────
+            Expanded(
+              child: PageView(
+                controller: _pageCtrl,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  Step1Identity(
+                    charter: _charter,
+                    onChanged: (c) => setState(() => _charter = c),
+                  ),
+                  Step2Targets(
+                    charter: _charter,
+                    onChanged: (c) => setState(() => _charter = c),
+                  ),
+                  Step3Stakeholders(
+                    charter: _charter,
+                    onChanged: (c) => setState(() => _charter = c),
+                  ),
+                ],
+              ),
+            ),
+
+            // ── Nav bar ─────────────────────────────────────────────────
+            WizardNavBar(
+              step: _step,
+              total: _stepLabels.length,
+              onBack: _back,
+              onNext: _next,
+              isLoading: _saving,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Success bottom sheet ──────────────────────────────────────────────────────
+
+class _SuccessSheet extends StatelessWidget {
+  final String name;
+  final VoidCallback onGoHome;
+  final VoidCallback onViewProfile;
+
+  const _SuccessSheet({
+    required this.name,
+    required this.onGoHome,
+    required this.onViewProfile,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppTokens.sp24, AppTokens.sp32,
+          AppTokens.sp24, AppTokens.sp48),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Success icon
+          Container(
+            width: 72, height: 72,
+            decoration: BoxDecoration(
+              color: AppTokens.statusGreenBg,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.check_circle,
+                size: 40, color: AppTokens.statusGreen),
+          ),
+          const SizedBox(height: AppTokens.sp20),
+
+          Text('Registration Complete! 🎉',
+              style: Theme.of(context)
+                  .textTheme
+                  .headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: AppTokens.sp8),
+
+          Text(
+            '$name has been registered on Startup Bridge.\n'
+            'Your compliance routing and investor matching '
+            'are ready to begin.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                fontSize: 14,
+                color: AppTokens.textSecond,
+                height: 1.5),
+          ),
+          const SizedBox(height: AppTokens.sp32),
+
+          FilledButton.icon(
+            onPressed: onGoHome,
+            icon: const Icon(Icons.dashboard),
+            label: const Text('Go to Dashboard'),
+          ),
+          const SizedBox(height: AppTokens.sp12),
+          OutlinedButton.icon(
+            onPressed: onViewProfile,
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('View & Edit Profile'),
+          ),
+        ],
+      ),
+    );
+  }
+}

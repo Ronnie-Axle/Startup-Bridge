@@ -45,11 +45,10 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs    = theme.colorScheme;
     final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     return Scaffold(
+      backgroundColor: AppTokens.canvas,
       appBar: AppBar(
         title: const Text('Investor Matching'),
         actions: [
@@ -72,7 +71,7 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(children: [
                 Text('Filter:',
-                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                    style: const TextStyle(fontSize: 13, color: AppTokens.textSecond)),
                 const SizedBox(width: AppTokens.sp8),
                 ..._stages.map((s) => Padding(
                       padding: const EdgeInsets.only(right: AppTokens.sp8),
@@ -188,8 +187,8 @@ class _InvestorCard extends StatelessWidget {
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 15)),
                   Text(investor.sectors,
-                      style: TextStyle(
-                          fontSize: 12, color: cs.onSurfaceVariant),
+                      style: const TextStyle(
+                          fontSize: 12, color: AppTokens.textSecond),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
                 ],
@@ -225,7 +224,7 @@ class _InvestorCard extends StatelessWidget {
 
           // ── Rationale ─────────────────────────────────────────
           Text(investor.rationale,
-              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+              style: const TextStyle(fontSize: 13, color: AppTokens.textSecond)),
           const SizedBox(height: AppTokens.sp12),
 
           // ── CTA row ───────────────────────────────────────────

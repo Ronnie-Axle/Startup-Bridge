@@ -186,11 +186,20 @@ class AppTheme {
         chipTheme: ChipThemeData(
           backgroundColor: AppTokens.canvas,
           selectedColor: AppTokens.tintLight,
-          labelStyle: const TextStyle(fontSize: 13),
+          checkmarkColor: AppTokens.brand,
+          labelStyle: const TextStyle(fontSize: 13, color: AppTokens.textPrimary),
           side: const BorderSide(color: AppTokens.border),
           shape: RoundedRectangleBorder(borderRadius: AppTokens.chip),
           padding: const EdgeInsets.symmetric(
               horizontal: AppTokens.sp12, vertical: AppTokens.sp4),
+        ),
+
+        // ── Floating action button ────────────────────────────────────────────
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: AppTokens.brand,
+          foregroundColor: Colors.white,
+          elevation: 2,
+          shape: StadiumBorder(),
         ),
 
         // ── List tiles ────────────────────────────────────────────────────────

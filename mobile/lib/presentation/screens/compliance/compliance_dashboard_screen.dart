@@ -32,6 +32,7 @@ class _ComplianceDashboardScreenState
     final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     return Scaffold(
+      backgroundColor: AppTokens.canvas,
       appBar: AppBar(
         title: const Text('Compliance Status'),
         actions: [
