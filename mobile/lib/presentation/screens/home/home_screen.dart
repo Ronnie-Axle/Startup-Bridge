@@ -4,10 +4,10 @@ import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/page_wrapper.dart';
 import 'package:startup_bridge/core/widgets/status_badge.dart';
 
-const _sid = 'demo-startup';
-
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  final String startupId;
+
+  const HomeScreen({super.key, this.startupId = 'demo-startup'});
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +64,7 @@ class HomeScreen extends StatelessWidget {
                   Text('Quick Actions',
                       style: theme.textTheme.titleMedium),
                   const SizedBox(height: AppTokens.sp12),
-                  _QuickActionGrid(),
+                  _QuickActionGrid(startupId: startupId),
                   const SizedBox(height: AppTokens.sp24),
 
                   // ── Recent activity ───────────────────────────────────
@@ -75,7 +75,7 @@ class HomeScreen extends StatelessWidget {
                           style: theme.textTheme.titleMedium),
                       TextButton(
                         onPressed: () =>
-                            context.go('/docs?startupId=$_sid'),
+                            context.go('/docs?startupId=$startupId'),
                         child: const Text('View all'),
                       ),
                     ],
@@ -176,13 +176,17 @@ class _KpiChip extends StatelessWidget {
 // ── Quick action grid ─────────────────────────────────────────────────────────
 
 class _QuickActionGrid extends StatelessWidget {
+  final String startupId;
+
+  const _QuickActionGrid({required this.startupId});
+
   @override
   Widget build(BuildContext context) {
     final actions = [
-      _QA(Icons.upload_file, 'Upload Document',    AppTokens.brand,          () => context.go('/docs/upload/$_sid')),
-      _QA(Icons.shield,      'Compliance Status',  AppTokens.statusGreen,    () => context.go('/compliance?startupId=$_sid')),
-      _QA(Icons.business,    'Regulatory Desks',   AppTokens.statusAmber,    () => context.go('/compliance?startupId=$_sid')),
-      _QA(Icons.handshake,   'Investor Matching',  const Color(0xFF7C3AED),  () => context.go('/investors?startupId=$_sid')),
+      _QA(Icons.upload_file, 'Upload Document',    AppTokens.brand,          () => context.go('/docs/upload/$startupId')),
+      _QA(Icons.shield,      'Compliance Status',  AppTokens.statusGreen,    () => context.go('/compliance?startupId=$startupId')),
+      _QA(Icons.business,    'Regulatory Desks',   AppTokens.statusAmber,    () => context.go('/compliance?startupId=$startupId')),
+      _QA(Icons.handshake,   'Investor Matching',  const Color(0xFF7C3AED),  () => context.go('/investors?startupId=$startupId')),
     ];
 
     return GridView.count(

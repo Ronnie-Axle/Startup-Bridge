@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/status_badge.dart';
 import 'package:startup_bridge/core/widgets/task_state_banner.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 
 class ComplianceDashboardScreen extends StatefulWidget {
   final String startupId;
-  const ComplianceDashboardScreen({super.key, required this.startupId});
+  final StartupRepository? startupRepository;
+
+  const ComplianceDashboardScreen({
+    super.key,
+    required this.startupId,
+    this.startupRepository,
+  });
 
   @override
   State<ComplianceDashboardScreen> createState() =>
@@ -15,14 +23,62 @@ class ComplianceDashboardScreen extends StatefulWidget {
 
 class _ComplianceDashboardScreenState
     extends State<ComplianceDashboardScreen> {
-  TaskState _analysisState = TaskState.done;
+  late final StartupRepository _startupRepository;
+  Map<String, dynamic>? _compliance;
+  TaskState _analysisState = TaskState.processing;
+  String? _error;
 
-  void _rerunAnalysis() {
-    setState(() => _analysisState = TaskState.processing);
-    // TODO: call API → Celery task; simulate completion after 3 s for demo
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _analysisState = TaskState.done);
+  @override
+  void initState() {
+    super.initState();
+    _startupRepository =
+        widget.startupRepository ?? StartupRepository.fromEnv();
+    _loadCompliance();
+  }
+
+  Future<void> _loadCompliance() async {
+    setState(() {
+      _analysisState = TaskState.processing;
+      _error = null;
     });
+    try {
+      final result =
+          await _startupRepository.getComplianceStatus(widget.startupId);
+      if (!mounted) return;
+      setState(() {
+        _compliance = result;
+        _analysisState = TaskState.done;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      setState(() {
+        _error = response is Map && response['detail'] is String
+            ? response['detail'] as String
+            : 'Unable to load compliance status.';
+        _analysisState = TaskState.failed;
+      });
+    }
+  }
+
+  Future<void> _rerunAnalysis() async {
+    setState(() {
+      _analysisState = TaskState.processing;
+      _error = null;
+    });
+    try {
+      await _startupRepository.analyzeStartup(widget.startupId);
+      await _loadCompliance();
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      setState(() {
+        _error = response is Map && response['detail'] is String
+            ? response['detail'] as String
+            : 'Unable to run compliance analysis.';
+        _analysisState = TaskState.failed;
+      });
+    }
   }
 
   @override
@@ -30,6 +86,16 @@ class _ComplianceDashboardScreenState
     final theme = Theme.of(context);
     final cs    = theme.colorScheme;
     final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
+    final assignedDesks =
+        (_compliance?['assigned_desks'] as List<dynamic>? ?? const [])
+            .map((desk) => desk.toString())
+            .toList();
+    final analysisResult =
+        _compliance?['ai_analysis_result'] as Map<String, dynamic>? ?? const {};
+    final complianceGaps =
+        (analysisResult['compliance_gaps'] as List<dynamic>? ?? const [])
+            .map((gap) => gap.toString())
+            .toList();
 
     return Scaffold(
       backgroundColor: AppTokens.canvas,
@@ -51,12 +117,18 @@ class _ComplianceDashboardScreenState
           vertical: AppTokens.sp16,
         ),
         children: [
-          // ── AI analysis job state ──────────────────────────────────────
-          if (_analysisState != TaskState.done) ...[
+          if (_analysisState == TaskState.processing) ...[
             TaskStateBanner(
               state: _analysisState,
               detail: 'Startup: ${widget.startupId}',
-              onRetry: _analysisState == TaskState.failed ? _rerunAnalysis : null,
+            ),
+            const SizedBox(height: AppTokens.sp16),
+          ],
+          if (_error != null) ...[
+            TaskStateBanner(
+              state: TaskState.failed,
+              detail: _error!,
+              onRetry: _loadCompliance,
             ),
             const SizedBox(height: AppTokens.sp16),
           ],
@@ -74,7 +146,10 @@ class _ComplianceDashboardScreenState
                   const SizedBox(height: AppTokens.sp12),
                   Row(
                     children: [
-                      StatusBadge.inReview(),
+                      StatusBadge.fromStatus(
+                        _compliance?['compliance_status']?.toString() ??
+                            'pending',
+                      ),
                       const Spacer(),
                       FilledButton.tonalIcon(
                         onPressed: _analysisState == TaskState.processing
@@ -93,14 +168,10 @@ class _ComplianceDashboardScreenState
                     ],
                   ),
                   const SizedBox(height: AppTokens.sp12),
-                  _SummaryRow(
-                      icon: Icons.check_circle, color: Colors.green, label: '1 desk cleared'),
-                  const SizedBox(height: AppTokens.sp4),
-                  _SummaryRow(
-                      icon: Icons.hourglass_top, color: Colors.orange, label: '2 desks in review'),
-                  const SizedBox(height: AppTokens.sp4),
-                  _SummaryRow(
-                      icon: Icons.warning_amber_rounded, color: Colors.red, label: '1 action required'),
+                  Text(
+                    '${assignedDesks.length} assigned regulatory desk${assignedDesks.length == 1 ? '' : 's'}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
                 ],
               ),
             ),
@@ -113,190 +184,46 @@ class _ComplianceDashboardScreenState
                   ?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: AppTokens.sp12),
 
-          ..._deskItems.map((d) => _DeskComplianceCard(
-                item: d,
-                startupId: widget.startupId,
-                onUpload: () => context.go(
-                    '/docs/upload/${widget.startupId}'),
-              )),
+          if (assignedDesks.isEmpty && _analysisState == TaskState.done)
+            const Text('No regulatory desks have been assigned yet.')
+          else
+            ...assignedDesks.map(
+              (desk) => Card(
+                margin: const EdgeInsets.only(bottom: AppTokens.sp12),
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.account_balance_outlined),
+                  ),
+                  title: Text(desk),
+                  subtitle: Text(
+                    _compliance?['compliance_status']?.toString() ??
+                        'pending',
+                  ),
+                  trailing: const Icon(Icons.arrow_forward),
+                  onTap: () => context.go(
+                    '/compliance/desk/$desk?startupId=${widget.startupId}',
+                  ),
+                ),
+              ),
+            ),
+          if (complianceGaps.isNotEmpty) ...[
+            const SizedBox(height: AppTokens.sp12),
+            Text(
+              'Compliance gaps',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: AppTokens.sp8),
+            ...complianceGaps.map(
+              (gap) => ListTile(
+                leading: const Icon(Icons.warning_amber_rounded),
+                title: Text(gap),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
-}
-
-// ── Desk compliance card ──────────────────────────────────────────────────────
-
-class _DeskItem {
-  final String code;
-  final String name;
-  final IconData icon;
-  final String status;
-  final List<String> required;
-  final List<String> submitted;
-  const _DeskItem(this.code, this.name, this.icon, this.status,
-      this.required, this.submitted);
-}
-
-const _deskItems = [
-  _DeskItem(
-    'URSB', 'Uganda Registration Services Bureau', Icons.business,
-    'compliant',
-    ['Certificate of Incorporation', 'Memorandum of Association'],
-    ['Certificate of Incorporation', 'Memorandum of Association'],
-  ),
-  _DeskItem(
-    'URA', 'Uganda Revenue Authority', Icons.receipt_long,
-    'in_review',
-    ['TIN Registration', 'Tax Clearance Certificate'],
-    ['TIN Registration'],
-  ),
-  _DeskItem(
-    'NEMA', 'Nat. Environment Management Authority', Icons.eco,
-    'action_required',
-    ['Environmental Impact Assessment', 'Waste Management Plan'],
-    [],
-  ),
-];
-
-class _DeskComplianceCard extends StatelessWidget {
-  final _DeskItem item;
-  final String startupId;
-  final VoidCallback onUpload;
-
-  const _DeskComplianceCard({
-    required this.item,
-    required this.startupId,
-    required this.onUpload,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final submittedSet = item.submitted.toSet();
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppTokens.sp12),
-      child: InkWell(
-        borderRadius: AppTokens.card,
-        onTap: () => context.go(
-            '/compliance/desk/${item.code}?startupId=$startupId'),
-        child: Padding(
-          padding: const EdgeInsets.all(AppTokens.sp16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header ───────────────────────────────────────
-              Row(children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: cs.secondaryContainer,
-                  child: Icon(item.icon,
-                      color: cs.onSecondaryContainer, size: 18),
-                ),
-                const SizedBox(width: AppTokens.sp12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.code,
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text(item.name,
-                          style: const TextStyle(fontSize: 12),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis),
-                    ],
-                  ),
-                ),
-                StatusBadge.fromStatus(item.status),
-              ]),
-
-              const SizedBox(height: AppTokens.sp12),
-              const Divider(height: 1),
-              const SizedBox(height: AppTokens.sp12),
-
-              // ── Required document checklist ───────────────────
-              Text('Required documents',
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurfaceVariant)),
-              const SizedBox(height: AppTokens.sp8),
-              ...item.required.map((doc) {
-                final done = submittedSet.contains(doc);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: AppTokens.sp4),
-                  child: Row(children: [
-                    Icon(
-                      done ? Icons.check_circle : Icons.radio_button_unchecked,
-                      size: 16,
-                      color: done ? AppTokens.statusCompliant : cs.outline,
-                    ),
-                    const SizedBox(width: AppTokens.sp8),
-                    Expanded(
-                      child: Text(doc,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: done
-                                ? cs.onSurface
-                                : cs.onSurface.withValues(alpha: 0.6),
-                            decoration: done
-                                ? TextDecoration.lineThrough
-                                : null,
-                          )),
-                    ),
-                  ]),
-                );
-              }),
-
-              // ── Action row ────────────────────────────────────
-              if (item.status != 'compliant') ...[
-                const SizedBox(height: AppTokens.sp12),
-                Row(children: [
-                  OutlinedButton.icon(
-                    onPressed: onUpload,
-                    icon: const Icon(Icons.upload_file, size: 16),
-                    label: const Text('Upload Doc'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: AppTokens.sp12, vertical: AppTokens.sp8),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-                  const SizedBox(width: AppTokens.sp8),
-                  TextButton.icon(
-                    onPressed: () => context.go(
-                        '/compliance/desk/${item.code}?startupId=$startupId'),
-                    icon: const Icon(Icons.arrow_forward, size: 16),
-                    label: const Text('View details'),
-                    style: TextButton.styleFrom(
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: AppTokens.sp8, vertical: AppTokens.sp8),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-                ]),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryRow extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String label;
-  const _SummaryRow({required this.icon, required this.color, required this.label});
-
-  @override
-  Widget build(BuildContext context) => Row(children: [
-        Icon(icon, size: 15, color: color),
-        const SizedBox(width: AppTokens.sp8),
-        Text(label, style: const TextStyle(fontSize: 13)),
-      ]);
 }

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
+import 'package:startup_bridge/data/repositories/auth_repository.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final AuthRepository? authRepository;
+
+  const LoginScreen({super.key, this.authRepository});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -17,6 +21,13 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _remember = false;
   bool _loading  = false;
   String? _error;
+  late final AuthRepository _authRepository;
+
+  @override
+  void initState() {
+    super.initState();
+    _authRepository = widget.authRepository ?? AuthRepository.fromEnv();
+  }
 
   @override
   void dispose() {
@@ -28,11 +39,20 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() { _loading = true; _error = null; });
-    // TODO: call POST /auth/login
-    await Future.delayed(const Duration(seconds: 1));
-    if (!mounted) return;
-    setState(() => _loading = false);
-    context.go('/');
+    try {
+      await _authRepository.login(email: _email.text, password: _pass.text);
+      if (mounted) context.go('/');
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      setState(() {
+        _error = response is Map && response['detail'] is String
+            ? response['detail'] as String
+            : 'Unable to sign in. Check your connection and try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -177,7 +197,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Text("Don't have an account? ",
                         style: TextStyle(fontSize: 14)),
                     TextButton(
-                      onPressed: () {},
+                      onPressed: () => context.go('/signup'),
                       style: TextButton.styleFrom(
                           padding: EdgeInsets.zero,
                           minimumSize: Size.zero,

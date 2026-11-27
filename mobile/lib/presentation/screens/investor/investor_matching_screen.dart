@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/task_state_banner.dart';
+import 'package:startup_bridge/data/repositories/investor_repository.dart';
 
 class InvestorMatchingScreen extends StatefulWidget {
   final String startupId;
-  const InvestorMatchingScreen({super.key, required this.startupId});
+  final InvestorRepository? investorRepository;
+
+  const InvestorMatchingScreen({
+    super.key,
+    required this.startupId,
+    this.investorRepository,
+  });
 
   @override
   State<InvestorMatchingScreen> createState() => _InvestorMatchingScreenState();
@@ -13,20 +21,18 @@ class InvestorMatchingScreen extends StatefulWidget {
 class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
   String? _stageFilter;
   String? _sectorFilter;
-  TaskState _matchState = TaskState.done;
+  late final InvestorRepository _investorRepository;
+  List<_Investor> _investors = [];
+  TaskState _matchState = TaskState.processing;
+  String? _error;
 
-  static final _investors = [
-    _Investor('i1', 'Catalyst Fund', 'Fintech, AgriTech', 'early', 50000, 500000, 0.91,
-        'Strong fintech focus aligns with your mobile money product. '
-            'Ticket size matches your seed round target.'),
-    _Investor('i2', 'AfriInvest Capital', 'Fintech, HealthTech, EdTech', 'growth', 500000, 5000000, 0.78,
-        'Portfolio focuses on later-stage companies; your early traction may qualify '
-            'for their accelerator programme.'),
-    _Investor('i3', 'Seedstars Uganda', 'General (all sectors)', 'mvp', 25000, 200000,  0.74,
-        'Pan-African seed fund with strong local presence. Stage and ticket fit is excellent.'),
-    _Investor('i4', 'Novastar Ventures', 'AgriTech, CleanTech', 'early', 100000, 1000000, 0.55,
-        'Sector focus is adjacent; investor may consider fintech with rural finance angle.'),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _investorRepository =
+        widget.investorRepository ?? InvestorRepository.fromEnv();
+    _refresh();
+  }
 
   List<_Investor> get _filtered => _investors.where((inv) {
         final stageOk  = _stageFilter == null || inv.stage == _stageFilter;
@@ -36,11 +42,46 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
       }).toList()
         ..sort((a, b) => b.score.compareTo(a.score));
 
-  void _refresh() {
-    setState(() => _matchState = TaskState.processing);
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _matchState = TaskState.done);
+  Future<void> _refresh() async {
+    setState(() {
+      _matchState = TaskState.processing;
+      _error = null;
     });
+    try {
+      final matches =
+          await _investorRepository.getMatches(widget.startupId);
+      if (!mounted) return;
+      setState(() {
+        _investors = matches.map(_Investor.fromJson).toList();
+        _matchState = TaskState.done;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      setState(() {
+        _error = response is Map && response['detail'] is String
+            ? response['detail'] as String
+            : 'Unable to load investor matches.';
+        _matchState = TaskState.failed;
+      });
+    }
+  }
+
+  Future<void> _expressInterest(_Investor investor) async {
+    try {
+      await _investorRepository.updateMatchStatus(investor.id, 'contacted');
+      if (!mounted) return;
+      setState(() => investor.status = 'contacted');
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      final message = response is Map && response['detail'] is String
+          ? response['detail'] as String
+          : 'Unable to update this match.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
   }
 
   @override
@@ -104,21 +145,31 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
               ),
               child: TaskStateBanner(
                 state: _matchState,
-                detail: 'Running AI investor matching…',
+                detail: _error ?? 'Loading saved investor matches…',
                 onRetry: _matchState == TaskState.failed ? _refresh : null,
               ),
             ),
 
           // ── Match list ───────────────────────────────────────────────
           Expanded(
-            child: ListView.builder(
-              padding: EdgeInsets.symmetric(
-                horizontal: wide ? AppTokens.sp32 : AppTokens.sp16,
-                vertical: AppTokens.sp8,
-              ),
-              itemCount: _filtered.length,
-              itemBuilder: (_, i) => _InvestorCard(investor: _filtered[i]),
-            ),
+            child: _matchState == TaskState.failed
+                ? Center(child: Text(_error ?? 'Unable to load investor matches.'))
+                : _filtered.isEmpty && _matchState == TaskState.done
+                    ? const Center(
+                        child: Text('No investor matches are available yet.'),
+                      )
+                    : ListView.builder(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: wide ? AppTokens.sp32 : AppTokens.sp16,
+                          vertical: AppTokens.sp8,
+                        ),
+                        itemCount: _filtered.length,
+                        itemBuilder: (_, i) => _InvestorCard(
+                          investor: _filtered[i],
+                          onExpressInterest: () =>
+                              _expressInterest(_filtered[i]),
+                        ),
+                      ),
           ),
         ],
       ),
@@ -138,13 +189,39 @@ class _Investor {
   final int maxTicketUsd;
   final double score;
   final String rationale;
-  const _Investor(this.id, this.name, this.sectors, this.stage,
-      this.minTicketUsd, this.maxTicketUsd, this.score, this.rationale);
+  String status;
+  _Investor(this.id, this.name, this.sectors, this.stage,
+      this.minTicketUsd, this.maxTicketUsd, this.score, this.rationale,
+      {this.status = 'suggested'});
+
+  factory _Investor.fromJson(Map<String, dynamic> json) {
+    final focus = (json['investment_focus'] as List<dynamic>? ?? const [])
+        .map((item) => item.toString())
+        .toList();
+    final stages = (json['preferred_stages'] as List<dynamic>? ?? const [])
+        .map((item) => item.toString())
+        .toList();
+    return _Investor(
+      json['id'] as String,
+      json['investor_name'] as String? ?? json['investor_id'] as String,
+      focus.isEmpty ? 'General' : focus.join(', '),
+      stages.isEmpty ? 'all stages' : stages.first,
+      json['ticket_size_min_usd'] as int? ?? 0,
+      json['ticket_size_max_usd'] as int? ?? 0,
+      (json['match_score'] as num?)?.toDouble() ?? 0,
+      json['rationale'] as String? ?? '',
+      status: json['status'] as String? ?? 'suggested',
+    );
+  }
 }
 
 class _InvestorCard extends StatelessWidget {
   final _Investor investor;
-  const _InvestorCard({required this.investor});
+  final VoidCallback onExpressInterest;
+  const _InvestorCard({
+    required this.investor,
+    required this.onExpressInterest,
+  });
 
   Color _scoreColor(double s) {
     if (s >= 0.8) return AppTokens.statusCompliant;
@@ -153,7 +230,9 @@ class _InvestorCard extends StatelessWidget {
   }
 
   String _fmtTicket(int min, int max) =>
-      '\$${_abbrev(min)} – \$${_abbrev(max)}';
+      min == 0 && max == 0
+          ? 'Flexible ticket'
+          : '\$${_abbrev(min)} – \$${_abbrev(max)}';
 
   String _abbrev(int n) => n >= 1000000
       ? '${(n / 1000000).toStringAsFixed(1)}M'
@@ -163,7 +242,6 @@ class _InvestorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs    = Theme.of(context).colorScheme;
     final color = _scoreColor(investor.score);
     final pct   = (investor.score * 100).round();
 
@@ -230,9 +308,14 @@ class _InvestorCard extends StatelessWidget {
           // ── CTA row ───────────────────────────────────────────
           Row(children: [
             OutlinedButton.icon(
-              onPressed: () {},
+              onPressed:
+                  investor.status == 'contacted' ? null : onExpressInterest,
               icon: const Icon(Icons.send, size: 16),
-              label: const Text('Express Interest'),
+              label: Text(
+                investor.status == 'contacted'
+                    ? 'Interest sent'
+                    : 'Express Interest',
+              ),
               style: OutlinedButton.styleFrom(
                 minimumSize: Size.zero,
                 padding: const EdgeInsets.symmetric(

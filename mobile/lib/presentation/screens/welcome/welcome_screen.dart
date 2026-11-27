@@ -66,7 +66,7 @@ class WelcomeScreen extends StatelessWidget {
 
                   // ── CTA buttons ─────────────────────────────────────────
                   FilledButton(
-                    onPressed: () => context.go('/register'),
+                    onPressed: () => context.go('/signup'),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: AppTokens.brand,

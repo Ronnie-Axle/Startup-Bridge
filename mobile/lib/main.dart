@@ -5,6 +5,7 @@ import 'package:startup_bridge/core/widgets/app_shell.dart';
 
 import 'package:startup_bridge/presentation/screens/welcome/welcome_screen.dart';
 import 'package:startup_bridge/presentation/screens/auth/login_screen.dart';
+import 'package:startup_bridge/presentation/screens/auth/signup_screen.dart';
 import 'package:startup_bridge/presentation/screens/home/home_screen.dart';
 import 'package:startup_bridge/presentation/screens/documents/documents_library_screen.dart';
 import 'package:startup_bridge/presentation/screens/documents/document_upload_screen.dart';
@@ -32,6 +33,7 @@ final _router = GoRouter(
     // ── Pre-auth / role screens (no shell) ──────────────────────────────────
     GoRoute(path: '/welcome',  builder: (_, __) => const WelcomeScreen()),
     GoRoute(path: '/login',    builder: (_, __) => const LoginScreen()),
+    GoRoute(path: '/signup',   builder: (_, __) => const SignupScreen()),
     GoRoute(path: '/offline',  builder: (_, __) => const OfflineScreen()),
     GoRoute(path: '/register',           builder: (_, __) => const RegisterWizardScreen()),
     GoRoute(path: '/startup/onboarding', builder: (_, __) => const RegisterWizardScreen()),
@@ -59,7 +61,10 @@ final _router = GoRouter(
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, __) => const HomeScreen(),
+          builder: (_, state) => HomeScreen(
+            startupId:
+                state.uri.queryParameters['startupId'] ?? 'demo-startup',
+          ),
         ),
         GoRoute(
           path: '/docs',

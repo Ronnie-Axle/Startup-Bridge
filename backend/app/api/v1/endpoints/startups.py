@@ -2,7 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.database import get_db
+from app.core.dependencies import get_current_user
 from app.models.startup import Startup
+from app.models.user import User
 from app.schemas.startup import StartupCreate, StartupUpdate, StartupOut, StartupAnalysisResult
 from app.services.compliance_service import compliance_service
 from typing import List
@@ -14,8 +16,9 @@ router = APIRouter(prefix="/startups", tags=["startups"])
 async def create_startup(
     payload: StartupCreate,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    startup = Startup(**payload.model_dump(), founder_id="__from_jwt__")
+    startup = Startup(**payload.model_dump(), founder_id=current_user.id)
     db.add(startup)
     await db.flush()
     return startup

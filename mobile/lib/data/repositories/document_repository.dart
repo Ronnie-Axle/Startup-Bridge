@@ -119,6 +119,16 @@ class DocumentRepository {
     return response.data as Map<String, dynamic>;
   }
 
+  Future<List<Map<String, dynamic>>> listDocuments(String startupId) async {
+    final response = await _dio.get(
+      '${ApiConstants.documents}/',
+      queryParameters: {'startup_id': startupId},
+    );
+    return (response.data as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
   Future<String> getDownloadUrl(String documentId) async {
     final response = await _dio.get(
       '${ApiConstants.documents}/$documentId/download-url',

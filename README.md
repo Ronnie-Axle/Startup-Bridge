@@ -178,6 +178,28 @@ docker-compose exec backend alembic upgrade head
 
 ---
 
+## Tests
+
+The backend and AI service use Python's `unittest` discovery. Run each suite
+from its service directory after installing that service's `requirements.txt`:
+
+```bash
+cd backend
+python -m unittest discover -s tests -p "test_*.py"
+
+cd ../ai_agents
+python -m unittest discover -s tests -p "test_*.py"
+```
+
+Run the Flutter unit, widget, and API-repository integration tests with:
+
+```bash
+cd mobile
+flutter test
+```
+
+---
+
 ## Tech Stack
 
 | Layer         | Technology                                      |

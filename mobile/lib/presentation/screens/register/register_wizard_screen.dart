@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/page_wrapper.dart';
 import 'package:startup_bridge/data/models/registration_model.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 import 'package:startup_bridge/presentation/screens/register/wizard_widgets.dart';
 import 'package:startup_bridge/presentation/screens/register/steps/step1_identity.dart';
 import 'package:startup_bridge/presentation/screens/register/steps/step2_targets.dart';
@@ -13,7 +15,9 @@ const _stepLabels = ['Identity', 'Targets', 'Stakeholders'];
 class RegisterWizardScreen extends StatefulWidget {
   /// When non-null, pre-populates the wizard from an existing charter (edit mode).
   final StartupCharter? initial;
-  const RegisterWizardScreen({super.key, this.initial});
+  final StartupRepository? startupRepository;
+
+  const RegisterWizardScreen({super.key, this.initial, this.startupRepository});
 
   @override
   State<RegisterWizardScreen> createState() => _RegisterWizardScreenState();
@@ -21,16 +25,19 @@ class RegisterWizardScreen extends StatefulWidget {
 
 class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
   late StartupCharter _charter;
-  int  _step      = 0;
-  bool _saving    = false;
+  int _step = 0;
+  bool _saving = false;
+  String? _createdStartupId;
+  late final StartupRepository _startupRepository;
 
   final _pageCtrl = PageController();
-  final _step1Key = GlobalKey<FormState>();
 
   @override
   void initState() {
     super.initState();
     _charter = widget.initial ?? StartupCharter.empty();
+    _startupRepository =
+        widget.startupRepository ?? StartupRepository.fromEnv();
   }
 
   @override
@@ -87,26 +94,51 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
 
   Future<void> _complete() async {
     setState(() => _saving = true);
-    // TODO: POST /startups with _charter.toJson()
-    await Future.delayed(const Duration(milliseconds: 800));
-    if (!mounted) return;
-    setState(() => _saving = false);
-    _showSuccessSheet();
+    try {
+      final startup = await _startupRepository.createStartup(
+        name: _charter.name,
+        sector: _charter.sector,
+        stage: switch (_charter.stage) {
+          StartupStageReg.idea => 'idea',
+          StartupStageReg.mvp => 'mvp',
+          StartupStageReg.earlyRevenue => 'early',
+          StartupStageReg.growth => 'growth',
+          StartupStageReg.scale => 'scale',
+        },
+        description: _charter.tagline.isEmpty ? null : _charter.tagline,
+        registrationNumber: _charter.registrationNumber,
+      );
+      _createdStartupId = startup['id'] as String;
+      if (mounted) _showSuccessSheet();
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      final message = response is Map && response['detail'] is String
+          ? response['detail'] as String
+          : 'Unable to register the startup. Check your connection and try again.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: AppTokens.statusRed),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   void _showSuccessSheet() {
+    final startupId = _createdStartupId!;
     showModalBottomSheet(
       context: context,
       isDismissible: false,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppTokens.r24)),
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(AppTokens.r24)),
       ),
       builder: (_) => _SuccessSheet(
         name: _charter.name,
+        startupId: _createdStartupId!,
         onGoHome: () {
           Navigator.of(context).pop();
-          context.go('/');
+          context.go('/?startupId=$startupId');
         },
         onViewProfile: () {
           Navigator.of(context).pop();
@@ -120,14 +152,10 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
-
     return Scaffold(
       backgroundColor: AppTokens.canvas,
       appBar: AppBar(
-        leading: _step == 0
-            ? BackButton(onPressed: () => context.pop())
-            : null,
+        leading: _step == 0 ? BackButton(onPressed: () => context.pop()) : null,
         title: Text(
           widget.initial != null
               ? 'Edit Startup Charter'
@@ -189,11 +217,13 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
 
 class _SuccessSheet extends StatelessWidget {
   final String name;
+  final String startupId;
   final VoidCallback onGoHome;
   final VoidCallback onViewProfile;
 
   const _SuccessSheet({
     required this.name,
+    required this.startupId,
     required this.onGoHome,
     required this.onViewProfile,
   });
@@ -202,14 +232,14 @@ class _SuccessSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          AppTokens.sp24, AppTokens.sp32,
-          AppTokens.sp24, AppTokens.sp48),
+          AppTokens.sp24, AppTokens.sp32, AppTokens.sp24, AppTokens.sp48),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           // Success icon
           Container(
-            width: 72, height: 72,
+            width: 72,
+            height: 72,
             decoration: BoxDecoration(
               color: AppTokens.statusGreenBg,
               shape: BoxShape.circle,
@@ -232,9 +262,7 @@ class _SuccessSheet extends StatelessWidget {
             'are ready to begin.',
             textAlign: TextAlign.center,
             style: const TextStyle(
-                fontSize: 14,
-                color: AppTokens.textSecond,
-                height: 1.5),
+                fontSize: 14, color: AppTokens.textSecond, height: 1.5),
           ),
           const SizedBox(height: AppTokens.sp32),
 

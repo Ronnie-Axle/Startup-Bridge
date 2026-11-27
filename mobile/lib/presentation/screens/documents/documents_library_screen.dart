@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/status_badge.dart';
 import 'package:startup_bridge/data/repositories/document_repository.dart';
 
 class DocumentsLibraryScreen extends StatefulWidget {
   final String startupId;
-  const DocumentsLibraryScreen({super.key, required this.startupId});
+  final DocumentRepository? documentRepository;
+
+  const DocumentsLibraryScreen({
+    super.key,
+    required this.startupId,
+    this.documentRepository,
+  });
 
   @override
   State<DocumentsLibraryScreen> createState() => _DocumentsLibraryScreenState();
@@ -15,14 +22,43 @@ class DocumentsLibraryScreen extends StatefulWidget {
 class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
   String _search = '';
   DocumentType? _filterType;
+  late final DocumentRepository _documentRepository;
+  List<_DocItem> _docs = [];
+  bool _loading = true;
+  String? _error;
 
-  static final _docs = [
-    _DocItem('d1', 'Business Plan 2026.pdf',   DocumentType.businessPlan,       'analyzed',  '2026-11-15', '2.1 MB'),
-    _DocItem('d2', 'Certificate of Inc.pdf',   DocumentType.registrationCert,   'verified',  '2026-11-16', '340 KB'),
-    _DocItem('d3', 'Pitch Deck Q4.pdf',        DocumentType.pitchDeck,          'analyzing', '2026-11-20', '5.8 MB'),
-    _DocItem('d4', 'Financial Statement.xlsx', DocumentType.financialStatement, 'uploaded',  '2026-11-22', '890 KB'),
-    _DocItem('d5', 'Tax Clearance 2026.pdf',   DocumentType.taxClearance,       'analyzed',  '2026-11-23', '210 KB'),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _documentRepository =
+        widget.documentRepository ?? DocumentRepository.fromEnv();
+    _loadDocuments();
+  }
+
+  Future<void> _loadDocuments() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final response =
+          await _documentRepository.listDocuments(widget.startupId);
+      if (!mounted) return;
+      setState(() {
+        _docs = response.map(_DocItem.fromJson).toList();
+        _loading = false;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      setState(() {
+        _error = response is Map && response['detail'] is String
+            ? response['detail'] as String
+            : 'Unable to load documents.';
+        _loading = false;
+      });
+    }
+  }
 
   List<_DocItem> get _filtered => _docs.where((d) {
         final matchSearch = _search.isEmpty ||
@@ -34,8 +70,6 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs    = theme.colorScheme;
     final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     return Scaffold(
@@ -43,6 +77,11 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
       appBar: AppBar(
         title: const Text('Documents'),
         actions: [
+          IconButton(
+            tooltip: 'Refresh documents',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loading ? null : _loadDocuments,
+          ),
           IconButton(
             tooltip: 'Upload document',
             icon: const Icon(Icons.upload_file),
@@ -116,7 +155,23 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
 
           // ── List ─────────────────────────────────────────────────────
           Expanded(
-            child: _filtered.isEmpty
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_error!),
+                            const SizedBox(height: AppTokens.sp8),
+                            TextButton(
+                              onPressed: _loadDocuments,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _filtered.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -163,6 +218,31 @@ class _DocItem {
   final String date;
   final String size;
   const _DocItem(this.id, this.name, this.type, this.status, this.date, this.size);
+
+  factory _DocItem.fromJson(Map<String, dynamic> json) {
+    final type = DocumentType.values.firstWhere(
+      (candidate) => candidate.value == json['doc_type'],
+      orElse: () => DocumentType.other,
+    );
+    final createdAt =
+        DateTime.tryParse(json['created_at'] as String? ?? '')?.toLocal();
+    final bytes = json['file_size_bytes'] as int? ?? 0;
+    final size = bytes >= 1024 * 1024
+        ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+        : '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return _DocItem(
+      json['id'] as String,
+      json['file_name'] as String,
+      type,
+      json['is_verified'] == true
+          ? 'verified'
+          : json['status'] as String? ?? 'uploaded',
+      createdAt == null
+          ? ''
+          : '${createdAt.year}-${createdAt.month.toString().padLeft(2, '0')}-${createdAt.day.toString().padLeft(2, '0')}',
+      size,
+    );
+  }
 }
 
 class _DocTile extends StatelessWidget {

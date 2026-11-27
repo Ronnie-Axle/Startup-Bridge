@@ -1,0 +1,64 @@
+# Environment and local configuration
+.env
+.env.*
+!.env.example
+!**/.env.example
+**/.env.local
+**/.env.*.local
+
+# Secret and credential files
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.secrets/
+secrets/
+credentials/
+*.credentials.json
+service-account*.json
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# IDE and editor
+.vscode/
+.idea/
+*.code-workspace
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs and runtime data
+*.log
+logs/
+coverage/
+.coverage
+
+# Docker
+.docker/
+
+# Flutter / Dart
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/pubspec.lock
+mobile/coverage/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/key.properties
+mobile/ios/Flutter/ephemeral/
+
+# Node (if used in tooling)
+node_modules/
