@@ -1,0 +1,27 @@
+class ApiConstants {
+  ApiConstants._();
+
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:8000/api/v1', // Android emulator localhost
+  );
+
+  static const Duration connectTimeout = Duration(seconds: 30);
+  static const Duration receiveTimeout = Duration(seconds: 60);
+
+  // Endpoints
+  static const String login = '/auth/login';
+  static const String register = '/auth/register';
+  static const String refresh = '/auth/refresh';
+
+  static const String startups = '/startups';
+  static const String documents = '/documents';
+  static const String requestUploadUrl = '/documents/request-upload-url';
+  static const String investors = '/investors';
+
+  // Local storage keys
+  static const String accessTokenKey = 'access_token';
+  static const String refreshTokenKey = 'refresh_token';
+  static const String userIdKey = 'user_id';
+  static const String userRoleKey = 'user_role';
+}

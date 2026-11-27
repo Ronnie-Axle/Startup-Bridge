@@ -1,0 +1,15 @@
+StartupAnalysisResult — shared contract between backend and AI agent service
+
+Required fields:
+  startup_id          : string (uuid)
+  recommended_desks   : array of DeskAssignment objects
+  compliance_gaps     : array of strings
+  investor_match_scores: object mapping investor_id -> float (0.0 - 1.0)
+  summary             : string
+  confidence          : float (0.0 - 1.0)
+
+DeskAssignment:
+  desk_code           : one of [URSB, URA, NEMA, FIA, BOU, UCC, PPDA, UNBS]
+  priority            : one of [high, medium, low]
+  reason              : string
+  required_documents  : array of strings (optional)
