@@ -1,4 +1,4 @@
-# Startup-Bridge 🇺🇬
+# Startup-Bridge 
 
 > A platform connecting Ugandan startups with the right regulatory desks and investors.
 
