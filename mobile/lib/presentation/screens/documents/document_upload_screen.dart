@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
@@ -40,7 +41,7 @@ class _DocumentUploadViewState extends State<_DocumentUploadView> {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf', 'doc', 'docx'],
-      withData: true,   // ensures bytes are loaded on web; fine on native too
+      withData: true, // ensures bytes are loaded on web; fine on native too
       withReadStream: true, // enables streaming on native
     );
     if (result != null) {
@@ -94,7 +95,7 @@ class _DocumentUploadViewState extends State<_DocumentUploadView> {
               children: [
                 // ── Task state banner (replaces raw snackbar for queue/AI states) ──
                 if (done) ...[
-                  TaskStateBanner(
+                  const TaskStateBanner(
                     state: TaskState.done,
                     detail: 'Queued for AI compliance analysis',
                   ),
@@ -125,8 +126,9 @@ class _DocumentUploadViewState extends State<_DocumentUploadView> {
                             ),
                           ))
                       .toList(),
-                  onChanged:
-                      busy ? null : (v) => setState(() => _selectedDocType = v!),
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() => _selectedDocType = v!),
                 ),
                 const SizedBox(height: 24),
 

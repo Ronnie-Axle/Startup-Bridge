@@ -11,11 +11,11 @@ class _Dest {
 }
 
 const _dests = [
-  _Dest('/',           'Home',       Icons.home_outlined,       Icons.home),
-  _Dest('/docs',       'Documents',  Icons.folder_outlined,     Icons.folder),
-  _Dest('/compliance', 'Compliance', Icons.shield_outlined,     Icons.shield),
-  _Dest('/investors',  'Investors',  Icons.handshake_outlined,  Icons.handshake),
-  _Dest('/profile',    'Profile',    Icons.person_outline,      Icons.person),
+  _Dest('/', 'Home', Icons.home_outlined, Icons.home),
+  _Dest('/docs', 'Documents', Icons.folder_outlined, Icons.folder),
+  _Dest('/compliance', 'Compliance', Icons.shield_outlined, Icons.shield),
+  _Dest('/investors', 'Investors', Icons.handshake_outlined, Icons.handshake),
+  _Dest('/profile', 'Profile', Icons.person_outline, Icons.person),
 ];
 
 /// Responsive shell. ShellRoute passes [child]; shell draws the
@@ -27,29 +27,31 @@ class AppShell extends StatelessWidget {
   int _idx(String loc) {
     for (var i = _dests.length - 1; i >= 0; i--) {
       if (loc.startsWith(_dests[i].route) &&
-          (_dests[i].route != '/' || loc == '/')) return i;
+          (_dests[i].route != '/' || loc == '/')) {
+        return i;
+      }
     }
     return 0;
   }
 
   @override
   Widget build(BuildContext context) {
-    final loc  = GoRouterState.of(context).matchedLocation;
-    final idx  = _idx(loc);
+    final loc = GoRouterState.of(context).matchedLocation;
+    final idx = _idx(loc);
     final wide = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     if (wide) {
       return Scaffold(
         backgroundColor: AppTokens.canvas,
         body: Row(children: [
-          _SideRail(selectedIndex: idx,
-              onSelect: (i) => context.go(_dests[i].route)),
+          _SideRail(
+              selectedIndex: idx, onSelect: (i) => context.go(_dests[i].route)),
           const VerticalDivider(width: 1, color: AppTokens.border),
           Expanded(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                    maxWidth: AppTokens.contentMaxWidth),
+                constraints:
+                    const BoxConstraints(maxWidth: AppTokens.contentMaxWidth),
                 child: child,
               ),
             ),
@@ -62,8 +64,10 @@ class AppShell extends StatelessWidget {
       backgroundColor: AppTokens.canvas,
       body: child,
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppTokens.border)),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+          ),
         ),
         child: NavigationBar(
           selectedIndex: idx,
@@ -75,8 +79,7 @@ class AppShell extends StatelessWidget {
                     label: d.label,
                   ))
               .toList(),
-          labelBehavior:
-              NavigationDestinationLabelBehavior.onlyShowSelected,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         ),
       ),
     );
@@ -98,11 +101,11 @@ class _SideRail extends StatelessWidget {
           // ── Brand header ───────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(
-                AppTokens.sp20, AppTokens.sp24,
-                AppTokens.sp20, AppTokens.sp20),
+                AppTokens.sp20, AppTokens.sp24, AppTokens.sp20, AppTokens.sp20),
             child: Row(children: [
               Container(
-                width: 36, height: 36,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   color: AppTokens.brand,
                   borderRadius: AppTokens.sm,
@@ -116,12 +119,14 @@ class _SideRail extends StatelessWidget {
                 children: [
                   Text('Startup',
                       style: TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
                           color: AppTokens.textPrimary,
                           height: 1.1)),
                   Text('Bridge',
                       style: TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
                           color: AppTokens.brand,
                           height: 1.1)),
                 ],
@@ -138,7 +143,7 @@ class _SideRail extends StatelessWidget {
                   horizontal: AppTokens.sp12, vertical: AppTokens.sp4),
               itemCount: _dests.length,
               itemBuilder: (_, i) {
-                final d        = _dests[i];
+                final d = _dests[i];
                 final selected = i == selectedIndex;
                 return _RailItem(
                   dest: d,
@@ -185,8 +190,7 @@ class _RailItem extends StatelessWidget {
                 dest.label,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight:
-                      selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected ? AppTokens.brand : AppTokens.textPrimary,
                 ),
               ),

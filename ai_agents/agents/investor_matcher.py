@@ -11,6 +11,8 @@ import numpy as np
 import os
 
 _GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+# Google retires / rate-limits model versions, so allow overriding the default.
+_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.6-flash"
 
 
 class InvestorMatchScore(BaseModel):
@@ -30,9 +32,9 @@ class InvestorMatchResult(BaseModel):
 
 
 class InvestorMatcherAgent:
-    def __init__(self, model: str = "gemini-2.0-flash"):
+    def __init__(self, model: str = _MODEL):
         self.llm = ChatGoogleGenerativeAI(model=model, temperature=0.2, google_api_key=_GOOGLE_API_KEY)
-        self.embeddings = GoogleGenerativeAIEmbeddings(model="models/text-embedding-004", google_api_key=_GOOGLE_API_KEY)
+        self.embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001", google_api_key=_GOOGLE_API_KEY)
         self.rationale_prompt = ChatPromptTemplate.from_messages([
             (
                 "system",
@@ -85,11 +87,15 @@ class InvestorMatcherAgent:
         # Embed startup description once
         startup_embedding = await self.embeddings.aembed_query(startup_description)
 
-        matches = []
-        for profile in investor_profiles:
-            investor_text = " ".join(profile.get("investment_focus", [])) + " " + (profile.get("bio") or "")
-            investor_embedding = await self.embeddings.aembed_query(investor_text)
+        # Batch-embed all investors in a single call (avoids N+1 requests)
+        investor_texts = [
+            " ".join(profile.get("investment_focus", [])) + " " + (profile.get("bio") or "")
+            for profile in investor_profiles
+        ]
+        investor_embeddings = await self.embeddings.aembed_documents(investor_texts)
 
+        matches = []
+        for profile, investor_embedding in zip(investor_profiles, investor_embeddings):
             semantic_score = self._cosine_similarity(startup_embedding, investor_embedding)
             stage_ok = self._stage_matches(startup_stage, profile.get("preferred_stages", []))
             sector_ok = startup_sector.lower() in [s.lower() for s in profile.get("investment_focus", [])]

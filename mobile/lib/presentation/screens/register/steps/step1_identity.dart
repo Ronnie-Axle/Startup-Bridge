@@ -18,31 +18,38 @@ class Step1Identity extends StatefulWidget {
 }
 
 class _Step1IdentityState extends State<Step1Identity> {
-  late final _name     = TextEditingController(text: widget.charter.name);
-  late final _tagline  = TextEditingController(text: widget.charter.tagline);
-  late final _sector   = TextEditingController(text: widget.charter.sector);
-  late final _regNum   = TextEditingController(text: widget.charter.registrationNumber ?? '');
-  late final _tin      = TextEditingController(text: widget.charter.tinNumber ?? '');
-  late final _email    = TextEditingController(text: widget.charter.founderEmail ?? '');
+  late final _name = TextEditingController(text: widget.charter.name);
+  late final _tagline = TextEditingController(text: widget.charter.tagline);
+  late final _sector = TextEditingController(text: widget.charter.sector);
+  late final _regNum =
+      TextEditingController(text: widget.charter.registrationNumber ?? '');
+  late final _tin = TextEditingController(text: widget.charter.tinNumber ?? '');
+  late final _email =
+      TextEditingController(text: widget.charter.founderEmail ?? '');
 
-  late StartupStageReg  _stage  = widget.charter.stage;
-  late LegalStatus      _legal  = widget.charter.legalStatus;
+  late StartupStageReg _stage = widget.charter.stage;
+  late LegalStatus _legal = widget.charter.legalStatus;
 
   void _emit() => widget.onChanged(widget.charter.copyWith(
-        name:               _name.text.trim(),
-        tagline:            _tagline.text.trim(),
-        sector:             _sector.text.trim(),
-        stage:              _stage,
-        legalStatus:        _legal,
-        registrationNumber: _regNum.text.trim().isEmpty ? null : _regNum.text.trim(),
-        tinNumber:          _tin.text.trim().isEmpty    ? null : _tin.text.trim(),
-        founderEmail:       _email.text.trim().isEmpty  ? null : _email.text.trim(),
+        name: _name.text.trim(),
+        tagline: _tagline.text.trim(),
+        sector: _sector.text.trim(),
+        stage: _stage,
+        legalStatus: _legal,
+        registrationNumber:
+            _regNum.text.trim().isEmpty ? null : _regNum.text.trim(),
+        tinNumber: _tin.text.trim().isEmpty ? null : _tin.text.trim(),
+        founderEmail: _email.text.trim().isEmpty ? null : _email.text.trim(),
       ));
 
   @override
   void dispose() {
-    _name.dispose(); _tagline.dispose(); _sector.dispose();
-    _regNum.dispose(); _tin.dispose(); _email.dispose();
+    _name.dispose();
+    _tagline.dispose();
+    _sector.dispose();
+    _regNum.dispose();
+    _tin.dispose();
+    _email.dispose();
     super.dispose();
   }
 
@@ -86,7 +93,7 @@ class _Step1IdentityState extends State<Step1Identity> {
 
             // Stage picker
             DropdownButtonFormField<StartupStageReg>(
-              value: _stage,
+              initialValue: _stage,
               decoration: const InputDecoration(
                 labelText: 'Startup Stage *',
                 prefixIcon: Icon(Icons.stairs_outlined, size: 18),
@@ -113,7 +120,7 @@ class _Step1IdentityState extends State<Step1Identity> {
           subtitle: 'Current registration with URSB and URA',
           children: [
             DropdownButtonFormField<LegalStatus>(
-              value: _legal,
+              initialValue: _legal,
               decoration: const InputDecoration(
                 labelText: 'Registration Status *',
                 prefixIcon: Icon(Icons.shield_outlined, size: 18),

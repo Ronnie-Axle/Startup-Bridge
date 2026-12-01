@@ -1,0 +1,30 @@
+﻿node.exe : Awaiting authentication in web browser (up to 10 minutes).
+At C:\Users\HP\AppData\Roaming\npm\neon.ps1:24 char:5
++     & "node$exe"  "$basedir/node_modules/neon/dist/cli.js" $args
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Awaiting authen...to 10 minutes).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Auth Url: https://oauth2.neon.tech/oauth2/auth?scope=openid+offline+offline_access+urn%3Aneoncloud%3Aprojects%3Acreate+
+urn%3Aneoncloud%3Aprojects%3Aread+urn%3Aneoncloud%3Aprojects%3Aupdate+urn%3Aneoncloud%3Aprojects%3Adelete+urn%3Aneonclo
+ud%3Aorgs%3Acreate+urn%3Aneoncloud%3Aorgs%3Aread+urn%3Aneoncloud%3Aorgs%3Aupdate+urn%3Aneoncloud%3Aorgs%3Adelete+urn%3A
+neoncloud%3Aorgs%3Apermission&state=GUfQaeFM4l0Gd3brqSqXo2Zwfbz0kaniEDFwCLAwhDo&code_challenge=wg3bKtPvv4BJ8lxfCZbNzv95
+g0GDc6KSjAiMG6pjjgU&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A60204%2Fcallback&client_id=neonctl
+&response_type=code
+Sign-in finishes only in a browser on this machine. If that isn't possible, stop this command and run `neon me` for 
+other ways to authenticate.
+node:internal/process/promises:324
+    triggerUncaughtException(err, true /* fromPromise */);
+    ^
+
+[TypeError: fetch failed] {
+  [cause]: ConnectTimeoutError: Connect Timeout Error (attempted addresses: 104.18.22.51:443, 104.18.23.51:443, 
+timeout: 10000ms)
+      at onConnectTimeout (node:internal/deps/undici/undici:2450:23)
+      at Immediate._onImmediate (node:internal/deps/undici/undici:2416:35)
+      at process.processImmediate (node:internal/timers:574:21) {
+    code: 'UND_ERR_CONNECT_TIMEOUT'
+  }
+}
+
+Node.js v26.11.1

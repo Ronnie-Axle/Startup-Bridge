@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/task_state_banner.dart';
 import 'package:startup_bridge/data/repositories/investor_repository.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 
 class InvestorMatchingScreen extends StatefulWidget {
   final String startupId;
@@ -25,6 +26,9 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
   List<_Investor> _investors = [];
   TaskState _matchState = TaskState.processing;
   String? _error;
+  String? _startupId;
+
+  String get _id => _startupId ?? widget.startupId;
 
   @override
   void initState() {
@@ -35,7 +39,7 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
   }
 
   List<_Investor> get _filtered => _investors.where((inv) {
-        final stageOk  = _stageFilter == null || inv.stage == _stageFilter;
+        final stageOk = _stageFilter == null || inv.stage == _stageFilter;
         final sectorOk = _sectorFilter == null ||
             inv.sectors.toLowerCase().contains(_sectorFilter!.toLowerCase());
         return stageOk && sectorOk;
@@ -48,8 +52,8 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
       _error = null;
     });
     try {
-      final matches =
-          await _investorRepository.getMatches(widget.startupId);
+      _startupId ??= await StartupRepository.resolveCurrentId(widget.startupId);
+      final matches = await _investorRepository.getMatches(_id);
       if (!mounted) return;
       setState(() {
         _investors = matches.map(_Investor.fromJson).toList();
@@ -86,7 +90,7 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
+    final wide = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     return Scaffold(
       backgroundColor: AppTokens.canvas,
@@ -111,8 +115,9 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [
-                Text('Filter:',
-                    style: const TextStyle(fontSize: 13, color: AppTokens.textSecond)),
+                const Text('Filter:',
+                    style:
+                        TextStyle(fontSize: 13, color: AppTokens.textSecond)),
                 const SizedBox(width: AppTokens.sp8),
                 ..._stages.map((s) => Padding(
                       padding: const EdgeInsets.only(right: AppTokens.sp8),
@@ -153,7 +158,8 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
           // ── Match list ───────────────────────────────────────────────
           Expanded(
             child: _matchState == TaskState.failed
-                ? Center(child: Text(_error ?? 'Unable to load investor matches.'))
+                ? Center(
+                    child: Text(_error ?? 'Unable to load investor matches.'))
                 : _filtered.isEmpty && _matchState == TaskState.done
                     ? const Center(
                         child: Text('No investor matches are available yet.'),
@@ -177,7 +183,7 @@ class _InvestorMatchingScreenState extends State<InvestorMatchingScreen> {
   }
 }
 
-const _stages  = ['idea', 'mvp', 'early', 'growth', 'scale'];
+const _stages = ['idea', 'mvp', 'early', 'growth', 'scale'];
 const _sectors = ['Fintech', 'AgriTech', 'HealthTech', 'CleanTech'];
 
 class _Investor {
@@ -190,8 +196,8 @@ class _Investor {
   final double score;
   final String rationale;
   String status;
-  _Investor(this.id, this.name, this.sectors, this.stage,
-      this.minTicketUsd, this.maxTicketUsd, this.score, this.rationale,
+  _Investor(this.id, this.name, this.sectors, this.stage, this.minTicketUsd,
+      this.maxTicketUsd, this.score, this.rationale,
       {this.status = 'suggested'});
 
   factory _Investor.fromJson(Map<String, dynamic> json) {
@@ -229,10 +235,9 @@ class _InvestorCard extends StatelessWidget {
     return AppTokens.jobQueued;
   }
 
-  String _fmtTicket(int min, int max) =>
-      min == 0 && max == 0
-          ? 'Flexible ticket'
-          : '\$${_abbrev(min)} – \$${_abbrev(max)}';
+  String _fmtTicket(int min, int max) => min == 0 && max == 0
+      ? 'Flexible ticket'
+      : '\$${_abbrev(min)} – \$${_abbrev(max)}';
 
   String _abbrev(int n) => n >= 1000000
       ? '${(n / 1000000).toStringAsFixed(1)}M'
@@ -243,7 +248,7 @@ class _InvestorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _scoreColor(investor.score);
-    final pct   = (investor.score * 100).round();
+    final pct = (investor.score * 100).round();
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppTokens.sp12),
@@ -263,7 +268,9 @@ class _InvestorCard extends StatelessWidget {
                 children: [
                   Text(investor.name,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 15)),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: AppTokens.textPrimary)),
                   Text(investor.sectors,
                       style: const TextStyle(
                           fontSize: 12, color: AppTokens.textSecond),
@@ -302,7 +309,8 @@ class _InvestorCard extends StatelessWidget {
 
           // ── Rationale ─────────────────────────────────────────
           Text(investor.rationale,
-              style: const TextStyle(fontSize: 13, color: AppTokens.textSecond)),
+              style:
+                  const TextStyle(fontSize: 13, color: AppTokens.textSecond)),
           const SizedBox(height: AppTokens.sp12),
 
           // ── CTA row ───────────────────────────────────────────

@@ -54,7 +54,37 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
+    // Best-effort server-side revocation of outstanding refresh tokens; local
+    // credentials are always cleared even if the network call fails.
+    try {
+      await _dio.post(ApiConstants.logout);
+    } catch (_) {
+      // ignored — the session is discarded locally regardless.
+    }
     await _tokenStore.delete(ApiConstants.accessTokenKey);
     await _tokenStore.delete(ApiConstants.refreshTokenKey);
+  }
+
+  Future<Map<String, dynamic>> getMe() async {
+    final response = await _dio.get(ApiConstants.me);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> updateMe({
+    String? fullName,
+    String? phone,
+    String? organisation,
+    String? role,
+  }) async {
+    final response = await _dio.patch(
+      ApiConstants.me,
+      data: {
+        if (fullName != null) 'full_name': fullName,
+        if (phone != null) 'phone': phone,
+        if (organisation != null) 'organisation': organisation,
+        if (role != null) 'role': role,
+      },
+    );
+    return Map<String, dynamic>.from(response.data as Map);
   }
 }

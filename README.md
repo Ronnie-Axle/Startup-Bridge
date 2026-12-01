@@ -24,6 +24,7 @@
           │  • Document management  │
           │  • Compliance states    │
           │  • Investor matching    │
+          │  • Regulator review     │
           └────┬──────────┬─────────┘
                │          │
        Celery  │          │ async HTTP
@@ -71,13 +72,14 @@
 startup-bridge/
 ├── backend/                    # FastAPI backend service
 │   ├── app/
-│   │   ├── api/v1/endpoints/   # auth, startups, documents, investors
-│   │   ├── core/               # config, database, security
+│   │   ├── api/v1/endpoints/   # auth, startups, documents, investors, regulator
+│   │   ├── core/               # config, database, security, access, dependencies, ratelimit
 │   │   ├── models/             # SQLAlchemy ORM models
 │   │   ├── schemas/            # Pydantic request/response schemas
-│   │   ├── services/           # storage, compliance state machine
-│   │   └── workers/            # Celery tasks
+│   │   ├── services/           # storage, compliance state machine, audit, notifications
+│   │   └── workers/            # Celery tasks (analysis, matching)
 │   ├── alembic/                # Database migrations
+│   ├── tests/                  # unit/ + integration/ (unittest discovery)
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── .env.example
@@ -89,31 +91,29 @@ startup-bridge/
 │   │   └── investor_matcher.py     # Embedding + rule matching
 │   ├── pipelines/
 │   │   └── analysis_pipeline.py    # Orchestrates all three agents
+│   ├── tests/
 │   ├── main.py                     # FastAPI entry point
 │   ├── Dockerfile
 │   └── requirements.txt
 │
 ├── mobile/                     # Flutter mobile app
 │   ├── lib/
-│   │   ├── core/               # constants, theme, network, utils
+│   │   ├── core/               # constants, theme, network, widgets
 │   │   ├── data/
 │   │   │   ├── models/         # Dart data classes
-│   │   │   ├── repositories/   # API + local storage
-│   │   │   └── datasources/
+│   │   │   └── repositories/   # API repositories
 │   │   └── presentation/
 │   │       ├── screens/        # auth, dashboard, documents, compliance, investor
-│   │       ├── blocs/          # BLoC state management
-│   │       └── widgets/
+│   │       └── blocs/          # BLoC state management
+│   ├── test/                   # unit/ + integration/ widget & repository tests
 │   └── pubspec.yaml
 │
 ├── infra/
-│   ├── nginx/nginx.conf        # Reverse proxy + TLS
-│   ├── docker/                 # Additional Dockerfiles
-│   ├── terraform/              # Cloud provisioning (AWS/GCP)
-│   └── k8s/                    # Kubernetes manifests
+│   └── nginx/nginx.conf        # Reverse proxy + TLS termination
 │
 ├── shared/
-│   └── schemas/                # API contracts shared across services
+│   ├── schemas/                # API contracts shared across services
+│   └── proto/                  # Reserved for protobuf contracts
 │
 ├── docker-compose.yml          # Full local development stack
 └── .env.example
@@ -156,13 +156,88 @@ IN_REVIEW ──(hard failure)────────▶ NON_COMPLIANT
 
 ---
 
+## Roles & Access
+
+Every endpoint requires a JWT access token except `/auth/register`, `/auth/login`,
+`/auth/refresh`, and `/auth/verify-email`. Authorization is enforced with a
+role/ownership dependency (`require_role`, `get_owned_startup`, `get_owned_document`),
+so users can never read or mutate another tenant's startup or documents.
+
+| Role        | Scope                                                                 |
+|-------------|-----------------------------------------------------------------------|
+| `founder`   | Own startups and their documents; triggers analysis.                  |
+| `investor`  | Browses the startup marketplace; own investor profile and matches.    |
+| `regulator` | Reads the review queue for **their own desk** and records decisions.  |
+| `admin`     | Full access across all desks and tenants.                             |
+
+Privileged roles (`regulator`, `admin`) are provisioned by an administrator and
+cannot be self-assigned at public registration.
+
+---
+
+## API Surface
+
+All routes are served under `/api/v1`. Interactive docs are at `/api/docs`.
+
+### Auth — `/auth`
+| Method | Path                  | Auth | Purpose                                      |
+|--------|-----------------------|------|----------------------------------------------|
+| POST   | `/register`           | –    | Create a `founder` or `investor` account.    |
+| POST   | `/login`              | –    | OAuth2 password grant → access + refresh.    |
+| POST   | `/refresh`            | –    | Rotate refresh token → new token pair.       |
+| POST   | `/logout`             | Yes  | Revoke all outstanding refresh tokens.       |
+| POST   | `/verify-email`       | –    | Confirm an email-verification token.         |
+| POST   | `/resend-verification`| Yes  | Re-send the verification email.              |
+| GET    | `/me`                 | Yes  | Current user profile.                        |
+
+### Startups — `/startups`
+| Method | Path                       | Auth | Purpose                                        |
+|--------|----------------------------|------|------------------------------------------------|
+| POST   | `/`                        | Yes  | Create a startup (verified founders).          |
+| GET    | `/`                        | Yes  | List/search (founders see only their own).     |
+| GET    | `/{startup_id}`            | Yes  | Startup detail.                                |
+| PATCH  | `/{startup_id}`            | Yes  | Update (owner only).                           |
+| POST   | `/{startup_id}/analyze`    | Yes  | Enqueue compliance + matching (202).           |
+| GET    | `/{startup_id}/analysis`   | Yes  | Poll analysis status/result.                   |
+| GET    | `/{startup_id}/compliance` | Yes  | Compliance status + assigned desks.            |
+
+### Documents — `/documents`
+| Method | Path                       | Auth | Purpose                                            |
+|--------|----------------------------|------|----------------------------------------------------|
+| GET    | `/`                        | Yes  | List documents for a startup (owner).              |
+| POST   | `/request-upload-url`      | Yes  | Validate mime/size, return a presigned PUT URL.    |
+| POST   | `/confirm-upload`          | Yes  | Mark uploaded, enqueue AI analysis.                |
+| GET    | `/{document_id}`           | Yes  | Document metadata (owner).                         |
+| GET    | `/{document_id}/download-url` | Yes/Internal | Presigned download URL (owner or `X-Internal-Key`). |
+
+### Investors — `/investors`
+| Method | Path                              | Auth | Purpose                                       |
+|--------|-----------------------------------|------|-----------------------------------------------|
+| POST   | `/profile`                        | Yes  | Create investor profile (investor only).      |
+| GET    | `/profile/me`                     | Yes  | Own investor profile.                         |
+| PATCH  | `/profile/me`                     | Yes  | Update own profile.                           |
+| GET    | `/matches/{startup_id}`           | Yes  | Ranked investor matches for a startup (owner).|
+| POST   | `/matches/{startup_id}/refresh`   | Yes  | Re-run matching (202, owner).                 |
+| PATCH  | `/matches/{match_id}`             | Yes  | Update match status (admin/ investor/ founder).|
+
+### Regulator — `/regulator`
+| Method | Path                          | Auth | Purpose                                       |
+|--------|-------------------------------|------|-----------------------------------------------|
+| GET    | `/startups`                   | Yes  | Desk-scoped review queue.                     |
+| GET    | `/startups/{startup_id}`      | Yes  | Full review view (checks + documents).        |
+| GET    | `/startups/{startup_id}/checks` | Yes | Compliance checks for a startup.             |
+| PATCH  | `/checks/{check_id}`          | Yes  | Record a check result (desk-scoped).          |
+| POST   | `/startups/{startup_id}/decision` | Yes | Approve / reject / request action.         |
+
+---
+
 ## Quick Start (Local Development)
 
 ```bash
 # 1. Clone and configure
 cp .env.example .env
 cp backend/.env.example backend/.env
-# Edit both .env files with your OPENAI_API_KEY and secrets
+# Edit both .env files with your GEMINI_API_KEY and secrets
 
 # 2. Start all services
 docker-compose up --build
@@ -202,13 +277,13 @@ flutter test
 
 ## Tech Stack
 
-| Layer         | Technology                                      |
-|---------------|-------------------------------------------------|
-| Mobile        | Flutter 3, BLoC, Dio, go_router                 |
-| API Backend   | Python 3.12, FastAPI, SQLAlchemy 2 (async)      |
-| AI Agents     | LangChain, GPT-4o, OpenAI Embeddings            |
-| Task Queue    | Celery + Redis                                  |
-| Database      | PostgreSQL 16                                   |
-| Object Store  | AWS S3 (prod) / MinIO (dev)                     |
-| Auth          | JWT (HS256) with refresh token rotation         |
-| Infra         | Docker Compose (dev), Nginx, Terraform + K8s   |
+| Layer         | Technology                                                        |
+|---------------|-------------------------------------------------------------------|
+| Mobile        | Flutter 3, BLoC, Dio, go_router, flutter_secure_storage           |
+| API Backend   | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic v2  |
+| AI Agents     | langchain-google-genai, Gemini `gemini-2.0-flash`, `text-embedding-004` |
+| Task Queue    | Celery + Redis (worker + beat)                                    |
+| Database      | PostgreSQL 17                                                     |
+| Object Store  | AWS S3 (prod) / MinIO (dev) via presigned URLs                    |
+| Auth          | JWT (HS256) + rotating refresh tokens, RBAC, email verification   |
+| Infra         | Docker Compose (dev), Nginx reverse proxy + TLS                   |

@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field, HttpUrl
-from typing import Optional, List
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 from app.models.startup import StartupStage, ComplianceStatus
 
@@ -12,6 +12,7 @@ class StartupCreate(BaseModel):
     website: Optional[str] = None
     district: str = "Kampala"
     registration_number: Optional[str] = None
+    raise_amount_usd: Optional[int] = Field(default=None, ge=0)
 
 
 class StartupUpdate(BaseModel):
@@ -21,6 +22,21 @@ class StartupUpdate(BaseModel):
     description: Optional[str] = None
     website: Optional[str] = None
     district: Optional[str] = None
+    registration_number: Optional[str] = None
+    raise_amount_usd: Optional[int] = Field(default=None, ge=0)
+    # Profile / charter fields
+    tagline: Optional[str] = Field(default=None, max_length=255)
+    legal_status: Optional[str] = Field(default=None, max_length=50)
+    tin_number: Optional[str] = Field(default=None, max_length=50)
+    logo_url: Optional[str] = Field(default=None, max_length=512)
+    status_label: Optional[str] = Field(default=None, max_length=100)
+    status_note: Optional[str] = Field(default=None, max_length=255)
+    founded_year: Optional[int] = Field(default=None, ge=1900, le=2100)
+    team_size: Optional[int] = Field(default=None, ge=0)
+    use_of_funds: Optional[str] = None
+    kpi_targets: Optional[List[Dict[str, Any]]] = None
+    goals: Optional[List[Dict[str, Any]]] = None
+    stakeholders: Optional[List[Dict[str, Any]]] = None
 
 
 class StartupOut(BaseModel):
@@ -28,13 +44,28 @@ class StartupOut(BaseModel):
     name: str
     sector: str
     stage: StartupStage
-    description: Optional[str]
-    website: Optional[str]
+    description: Optional[str] = None
+    website: Optional[str] = None
     district: str
     country: str
+    registration_number: Optional[str] = None
+    raise_amount_usd: Optional[int] = None
     founder_id: str
     compliance_status: ComplianceStatus
-    assigned_desks: List[str]
+    assigned_desks: List[str] = []
+    # Profile / charter fields
+    tagline: Optional[str] = None
+    legal_status: Optional[str] = None
+    tin_number: Optional[str] = None
+    logo_url: Optional[str] = None
+    status_label: Optional[str] = None
+    status_note: Optional[str] = None
+    founded_year: Optional[int] = None
+    team_size: Optional[int] = None
+    use_of_funds: Optional[str] = None
+    kpi_targets: List[Dict[str, Any]] = []
+    goals: List[Dict[str, Any]] = []
+    stakeholders: List[Dict[str, Any]] = []
     created_at: datetime
     updated_at: datetime
 
@@ -42,15 +73,14 @@ class StartupOut(BaseModel):
         from_attributes = True
 
 
-class StartupAnalysisRequest(BaseModel):
+class AnalysisTriggerResponse(BaseModel):
     startup_id: str
-    force_reanalysis: bool = False
+    status: str
+    task_id: Optional[str] = None
 
 
-class StartupAnalysisResult(BaseModel):
+class AnalysisStatusResponse(BaseModel):
     startup_id: str
-    recommended_desks: List[str]
-    compliance_gaps: List[str]
-    investor_match_scores: dict
-    summary: str
-    confidence: float
+    compliance_status: ComplianceStatus
+    assigned_desks: List[str]
+    analysis: Optional[Dict[str, Any]] = None

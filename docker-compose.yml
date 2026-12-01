@@ -1,28 +1,31 @@
+# ── Shared, resource-friendly hardening applied to every service ─────────────
+# Bounded container logs protect the host disk from runaway growth, and
+# no-new-privileges prevents processes inside the container from gaining extra
+# privileges. Neither changes any service command or volume.
+x-service-hardening: &service-hardening
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  security_opt:
+    - no-new-privileges:true
+
 services:
   # ── PostgreSQL ──────────────────────────────────────────────────────────────
-  db:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: startup_bridge
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5433:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
+  # The database is hosted on Neon (see DATABASE_URL in backend/.env), so no
+  # local Postgres container is defined here. Backend/celery connect straight to
+  # Neon using that connection string.
+  #
   # ── Redis ───────────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    <<: *service-hardening
     ports:
       - "6379:6379"
+    networks:
+      - internal
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -33,6 +36,7 @@ services:
   minio:
     image: coollabsio/minio:latest
     restart: unless-stopped
+    <<: *service-hardening
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minio_access_key
@@ -42,6 +46,8 @@ services:
     ports:
       - "9000:9000"
       - "9001:9001"
+    networks:
+      - internal
     healthcheck:
       test: ["CMD-SHELL", "mc ready local || exit 1"]
       interval: 30s
@@ -54,18 +60,23 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    <<: *service-hardening
     env_file: ./backend/.env
     ports:
       - "8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
       minio:
         condition: service_started
     volumes:
       - ./backend:/app
+    # Bridges the public-facing `edge` network (with nginx) and the private
+    # `internal` network (with redis/minio/ai_agents) so it can reach both.
+    # Postgres is reached over the public internet at Neon, not on `internal`.
+    networks:
+      - edge
+      - internal
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   # ── Celery Worker ────────────────────────────────────────────────────────────
@@ -74,10 +85,13 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    <<: *service-hardening
     env_file: ./backend/.env
     depends_on:
       - backend
       - redis
+    networks:
+      - internal
     command: celery -A app.workers.tasks worker --loglevel=info -Q ai_analysis,compliance,matching
 
   # ── Celery Beat (scheduled tasks) ────────────────────────────────────────────
@@ -86,9 +100,12 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    <<: *service-hardening
     env_file: ./backend/.env
     depends_on:
       - redis
+    networks:
+      - internal
     command: celery -A app.workers.tasks beat --loglevel=info
 
   # ── AI Agent Service ─────────────────────────────────────────────────────────
@@ -97,21 +114,28 @@ services:
       context: ./ai_agents
       dockerfile: Dockerfile
     restart: unless-stopped
+    <<: *service-hardening
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GOOGLE_API_KEY: ${GEMINI_API_KEY}   # langchain-google-genai reads GOOGLE_API_KEY
       AI_AGENT_API_KEY: ${AI_AGENT_API_KEY}
       BACKEND_URL: http://backend:8000
     ports:
-      - "8001:8001"
+      # Internal-only: bound to the host loopback interface so the AI service
+      # cannot be reached from outside the host. This mapping should be removed
+      # entirely in production and the service reached only via `internal`.
+      - "127.0.0.1:8001:8001"
     depends_on:
       - backend
+    networks:
+      - internal
     command: uvicorn main:app --host 0.0.0.0 --port 8001 --reload
 
   # ── Nginx Reverse Proxy ──────────────────────────────────────────────────────
   nginx:
     image: nginx:alpine
     restart: unless-stopped
+    <<: *service-hardening
     ports:
       - "80:80"
       - "443:443"
@@ -120,7 +144,17 @@ services:
     depends_on:
       - backend
       - ai_agents
+    # Only needs to reach the backend, which is on the `edge` network.
+    networks:
+      - edge
 
 volumes:
-  postgres_data:
   minio_data:
+
+networks:
+  # Public-facing network: nginx and backend.
+  edge:
+    driver: bridge
+  # Private network: everything that must only be reachable by sibling services.
+  internal:
+    driver: bridge

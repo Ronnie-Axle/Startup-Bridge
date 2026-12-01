@@ -4,7 +4,7 @@ import 'package:startup_bridge/core/theme/app_tokens.dart';
 // ── Step indicator ─────────────────────────────────────────────────────────────
 
 class WizardStepIndicator extends StatelessWidget {
-  final int currentStep;  // 0-based
+  final int currentStep; // 0-based
   final int totalSteps;
   final List<String> labels;
 
@@ -33,17 +33,20 @@ class WizardStepIndicator extends StatelessWidget {
             );
           }
           final step = i ~/ 2;
-          final done    = step < currentStep;
-          final active  = step == currentStep;
-          final stepColor = (done || active) ? AppTokens.brand : AppTokens.border;
-          final textColor = (done || active) ? Colors.white : AppTokens.textDisabled;
+          final done = step < currentStep;
+          final active = step == currentStep;
+          final stepColor =
+              (done || active) ? AppTokens.brand : AppTokens.border;
+          final textColor =
+              (done || active) ? Colors.white : AppTokens.textDisabled;
 
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
-                width: 32, height: 32,
+                width: 32,
+                height: 32,
                 decoration: BoxDecoration(
                   color: stepColor,
                   shape: BoxShape.circle,
@@ -127,16 +130,17 @@ class WizardSection extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(
                 horizontal: AppTokens.sp16, vertical: 14),
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: AppTokens.tintLight,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(AppTokens.r16),
-                topRight: Radius.circular(AppTokens.r16),
+              borderRadius: const BorderRadius.only(
+                topLeft: const Radius.circular(AppTokens.r16),
+                topRight: const Radius.circular(AppTokens.r16),
               ),
             ),
             child: Row(children: [
               Container(
-                width: 32, height: 32,
+                width: 32,
+                height: 32,
                 decoration: BoxDecoration(
                   color: AppTokens.brand,
                   borderRadius: AppTokens.sm,
@@ -156,8 +160,7 @@ class WizardSection extends StatelessWidget {
                     if (subtitle != null)
                       Text(subtitle!,
                           style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTokens.textSecond)),
+                              fontSize: 12, color: AppTokens.textSecond)),
                   ],
                 ),
               ),
@@ -240,12 +243,12 @@ class WizardNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLast = step == total - 1;
-    final label = nextLabel ?? (isLast ? 'Complete Registration' : 'Save & Continue');
+    final label =
+        nextLabel ?? (isLast ? 'Complete Registration' : 'Save & Continue');
 
     return Container(
       padding: const EdgeInsets.fromLTRB(
-          AppTokens.sp16, AppTokens.sp12,
-          AppTokens.sp16, AppTokens.sp20),
+          AppTokens.sp16, AppTokens.sp12, AppTokens.sp16, AppTokens.sp20),
       decoration: const BoxDecoration(
         color: AppTokens.surface,
         border: Border(top: BorderSide(color: AppTokens.border)),

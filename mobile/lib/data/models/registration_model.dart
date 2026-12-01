@@ -1,5 +1,16 @@
 import 'package:flutter/foundation.dart';
 
+// ── Enum helpers ──────────────────────────────────────────────────────────────
+
+T _enumFromName<T extends Enum>(List<T> values, Object? raw, T fallback) {
+  if (raw is String) {
+    for (final value in values) {
+      if (value.name == raw) return value;
+    }
+  }
+  return fallback;
+}
+
 // ── Enumerations ──────────────────────────────────────────────────────────────
 
 enum StartupStageReg { idea, mvp, earlyRevenue, growth, scale }
@@ -11,6 +22,24 @@ extension StartupStageRegX on StartupStageReg {
         StartupStageReg.earlyRevenue => 'Early Revenue',
         StartupStageReg.growth       => 'Growth',
         StartupStageReg.scale        => 'Scale',
+      };
+
+  /// Value used by the backend `stage` field.
+  String get apiValue => switch (this) {
+        StartupStageReg.idea         => 'idea',
+        StartupStageReg.mvp          => 'mvp',
+        StartupStageReg.earlyRevenue => 'early',
+        StartupStageReg.growth       => 'growth',
+        StartupStageReg.scale        => 'scale',
+      };
+
+  static StartupStageReg fromApi(Object? raw) => switch (raw) {
+        'idea'   => StartupStageReg.idea,
+        'mvp'    => StartupStageReg.mvp,
+        'early'  => StartupStageReg.earlyRevenue,
+        'growth' => StartupStageReg.growth,
+        'scale'  => StartupStageReg.scale,
+        _        => StartupStageReg.idea,
       };
 }
 
@@ -112,6 +141,16 @@ class KpiTarget {
         'unit': unit.name,
         'target_date': targetDate?.toIso8601String(),
       };
+
+  factory KpiTarget.fromJson(Map<String, dynamic> json) => KpiTarget(
+        id: (json['id'] ?? '') as String,
+        name: (json['name'] ?? '') as String,
+        value: (json['value'] as num?)?.toDouble() ?? 0,
+        unit: _enumFromName(KpiUnit.values, json['unit'], KpiUnit.other),
+        targetDate: json['target_date'] != null
+            ? DateTime.tryParse(json['target_date'] as String)
+            : null,
+      );
 }
 
 @immutable
@@ -151,6 +190,15 @@ class StrategicGoal {
         'horizon': horizon.name,
         'achieved': achieved,
       };
+
+  factory StrategicGoal.fromJson(Map<String, dynamic> json) => StrategicGoal(
+        id: (json['id'] ?? '') as String,
+        title: (json['title'] ?? '') as String,
+        description: json['description'] as String?,
+        horizon: _enumFromName(
+            GoalHorizon.values, json['horizon'], GoalHorizon.shortTerm),
+        achieved: (json['achieved'] ?? false) as bool,
+      );
 }
 
 @immutable
@@ -205,6 +253,18 @@ class Stakeholder {
         'notes': notes,
         'priority': priority,
       };
+
+  factory Stakeholder.fromJson(Map<String, dynamic> json) => Stakeholder(
+        id: (json['id'] ?? '') as String,
+        name: (json['name'] ?? '') as String,
+        group: _enumFromName(
+            StakeholderGroup.values, json['group'], StakeholderGroup.team),
+        role: json['role'] as String?,
+        engagementGoal: json['engagement_goal'] as String?,
+        contact: json['contact'] as String?,
+        notes: json['notes'] as String?,
+        priority: (json['priority'] as num?)?.toInt() ?? 2,
+      );
 }
 
 // ── Root model ────────────────────────────────────────────────────────────────
@@ -275,4 +335,41 @@ class StartupCharter {
         stage: StartupStageReg.idea,
         legalStatus: LegalStatus.unregistered,
       );
+
+  /// Builds a charter from a backend startup payload (`GET /startups/me`).
+  factory StartupCharter.fromApi(Map<String, dynamic> json) => StartupCharter(
+        name: (json['name'] ?? '') as String,
+        tagline: (json['tagline'] ?? json['description'] ?? '') as String,
+        sector: (json['sector'] ?? '') as String,
+        stage: StartupStageRegX.fromApi(json['stage']),
+        legalStatus: _enumFromName(
+            LegalStatus.values, json['legal_status'], LegalStatus.unregistered),
+        registrationNumber: json['registration_number'] as String?,
+        tinNumber: json['tin_number'] as String?,
+        founderEmail: json['founder_email'] as String?,
+        kpiTargets: (json['kpi_targets'] as List? ?? const [])
+            .map((e) => KpiTarget.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+        goals: (json['goals'] as List? ?? const [])
+            .map((e) =>
+                StrategicGoal.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+        stakeholders: (json['stakeholders'] as List? ?? const [])
+            .map((e) => Stakeholder.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+      );
+
+  /// Payload for `PATCH /startups/{id}` when persisting charter edits.
+  Map<String, dynamic> toApiUpdate() => {
+        'name': name,
+        'tagline': tagline,
+        'sector': sector,
+        'stage': stage.apiValue,
+        'legal_status': legalStatus.name,
+        'registration_number': registrationNumber,
+        'tin_number': tinNumber,
+        'kpi_targets': kpiTargets.map((k) => k.toJson()).toList(),
+        'goals': goals.map((g) => g.toJson()).toList(),
+        'stakeholders': stakeholders.map((s) => s.toJson()).toList(),
+      };
 }

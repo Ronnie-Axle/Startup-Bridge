@@ -14,6 +14,8 @@ from agents.document_extractor import ExtractedDocumentData
 import os
 
 _GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+# Google retires / rate-limits model versions, so allow overriding the default.
+_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.6-flash"
 
 
 DESK_DESCRIPTIONS = {
@@ -44,7 +46,7 @@ class ComplianceRoutingResult(BaseModel):
 
 
 class ComplianceRouterAgent:
-    def __init__(self, model: str = "gemini-2.0-flash"):
+    def __init__(self, model: str = _MODEL):
         self.llm = ChatGoogleGenerativeAI(model=model, temperature=0, google_api_key=_GOOGLE_API_KEY)
         self.parser = PydanticOutputParser(pydantic_object=ComplianceRoutingResult)
         self.prompt = ChatPromptTemplate.from_messages([

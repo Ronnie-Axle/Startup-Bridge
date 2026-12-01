@@ -45,19 +45,58 @@ class BackendApiIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
 
-    def test_document_list_is_scoped_to_startup_and_returns_array(self):
-        response = self.client.get(
-            "/api/v1/documents/", params={"startup_id": "startup-1"}
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), [])
-
     def test_startup_creation_requires_an_authenticated_user(self):
         response = self.client.post(
             "/api/v1/startups/",
             json={"name": "Northstar", "sector": "Fintech"},
         )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_document_list_requires_authentication(self):
+        response = self.client.get(
+            "/api/v1/documents/", params={"startup_id": "startup-1"}
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_request_upload_url_requires_authentication(self):
+        response = self.client.post(
+            "/api/v1/documents/request-upload-url",
+            data={
+                "startup_id": "startup-1",
+                "doc_type": "business_plan",
+                "file_name": "plan.pdf",
+                "mime_type": "application/pdf",
+                "file_size_bytes": "1024",
+            },
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_download_url_requires_authentication_or_internal_key(self):
+        response = self.client.get("/api/v1/documents/doc-1/download-url")
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_download_url_rejects_an_invalid_internal_key(self):
+        response = self.client.get(
+            "/api/v1/documents/doc-1/download-url",
+            headers={"X-Internal-Key": "wrong-key"},
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_investor_profile_creation_requires_authentication(self):
+        response = self.client.post(
+            "/api/v1/investors/profile",
+            json={"investment_focus": ["fintech"], "preferred_stages": ["mvp"]},
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_regulator_queue_requires_authentication(self):
+        response = self.client.get("/api/v1/regulator/startups")
 
         self.assertEqual(response.status_code, 401)
 

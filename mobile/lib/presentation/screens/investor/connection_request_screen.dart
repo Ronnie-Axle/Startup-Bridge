@@ -1,6 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
+import 'package:startup_bridge/data/repositories/investor_repository.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 
 enum _InterestType {
   equitySeed,
@@ -22,11 +25,34 @@ extension _InterestTypeX on _InterestType {
         _InterestType.strategicRegulatory => Icons.handshake_outlined,
         _InterestType.pilotCustomer       => Icons.science_outlined,
       };
+  String get apiValue => switch (this) {
+        _InterestType.equitySeed          => 'equity',
+        _InterestType.grantImpact         => 'grant',
+        _InterestType.strategicRegulatory => 'partnership',
+        _InterestType.pilotCustomer       => 'pilot',
+      };
 }
+
+String _stageLabel(String stage) => switch (stage) {
+      'idea' => 'Ideation',
+      'mvp' => 'MVP',
+      'early' => 'Early Revenue',
+      'growth' => 'Growth',
+      'scale' => 'Scale',
+      _ => stage,
+    };
 
 class ConnectionRequestScreen extends StatefulWidget {
   final String startupId;
-  const ConnectionRequestScreen({super.key, required this.startupId});
+  final StartupRepository? startupRepository;
+  final InvestorRepository? investorRepository;
+
+  const ConnectionRequestScreen({
+    super.key,
+    required this.startupId,
+    this.startupRepository,
+    this.investorRepository,
+  });
 
   @override
   State<ConnectionRequestScreen> createState() =>
@@ -35,10 +61,51 @@ class ConnectionRequestScreen extends StatefulWidget {
 
 class _ConnectionRequestScreenState
     extends State<ConnectionRequestScreen> {
+  late final StartupRepository _startupRepository;
+  late final InvestorRepository _investorRepository;
+
   _InterestType _type   = _InterestType.equitySeed;
   final _msgCtrl        = TextEditingController();
   bool _sending         = false;
   bool _sent            = false;
+
+  bool _loadingStartup  = true;
+  Map<String, dynamic>? _startup;
+
+  @override
+  void initState() {
+    super.initState();
+    _startupRepository =
+        widget.startupRepository ?? StartupRepository.fromEnv();
+    _investorRepository =
+        widget.investorRepository ?? InvestorRepository.fromEnv();
+    _loadStartup();
+  }
+
+  Future<void> _loadStartup() async {
+    try {
+      final data = await _startupRepository.getStartup(widget.startupId);
+      if (!mounted) return;
+      setState(() {
+        _startup = data;
+        _loadingStartup = false;
+      });
+    } on DioException {
+      if (!mounted) return;
+      setState(() => _loadingStartup = false);
+    }
+  }
+
+  String _subtitle(Map<String, dynamic> m) {
+    final parts = <String>[];
+    final sector = m['sector'] as String?;
+    final stage = m['stage'] as String?;
+    final district = m['district'] as String?;
+    if (sector != null && sector.isNotEmpty) parts.add(sector);
+    if (stage != null && stage.isNotEmpty) parts.add(_stageLabel(stage));
+    if (district != null && district.isNotEmpty) parts.add(district);
+    return parts.join(' · ');
+  }
 
   @override
   void dispose() {
@@ -57,10 +124,28 @@ class _ConnectionRequestScreenState
       return;
     }
     setState(() => _sending = true);
-    // TODO: POST /investors/matches with interest_type and message
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    setState(() { _sending = false; _sent = true; });
+    try {
+      await _investorRepository.createConnection(
+        startupId: widget.startupId,
+        interestType: _type.apiValue,
+        message: _msgCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _sent = true;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final data = error.response?.data;
+      final detail = (data is Map && data['detail'] is String)
+          ? data['detail'] as String
+          : 'Unable to send your request. Please try again.';
+      setState(() => _sending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(detail), behavior: SnackBarBehavior.floating),
+      );
+    }
   }
 
   @override
@@ -100,21 +185,7 @@ class _ConnectionRequestScreenState
                         color: Colors.white, size: 24),
                   ),
                   const SizedBox(width: AppTokens.sp12),
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      const Text('Kampala FinTech Ltd',
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppTokens.textPrimary)),
-                      const Text('Fintech · MVP · Kampala',
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: AppTokens.textSecond)),
-                    ]),
-                  ),
+                  Expanded(child: _headerText()),
                   const Icon(Icons.verified,
                       size: 20, color: AppTokens.brand),
                 ]),
@@ -173,10 +244,10 @@ class _ConnectionRequestScreenState
               Text('Intro Message',
                   style: theme.textTheme.titleSmall),
               const SizedBox(height: AppTokens.sp8),
-              Text(
+              const Text(
                 'Briefly introduce yourself and explain why you are interested '
                 'in this startup. The founder will see this before accepting.',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 13,
                     color: AppTokens.textSecond,
                     height: 1.4),
@@ -220,6 +291,37 @@ class _ConnectionRequestScreenState
       ),
     );
   }
+
+  Widget _headerText() {
+    if (_loadingStartup) {
+      return const Align(
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: 140,
+          child: LinearProgressIndicator(minHeight: 4),
+        ),
+      );
+    }
+    final startup = _startup;
+    if (startup == null) {
+      return const Text('Startup details unavailable',
+          style: TextStyle(fontSize: 13, color: AppTokens.textSecond));
+    }
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text((startup['name'] as String?) ?? 'Startup',
+              style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppTokens.textPrimary)),
+          const SizedBox(height: AppTokens.sp4),
+          Text(_subtitle(startup),
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTokens.textSecond)),
+        ]);
+  }
 }
 
 // ── Success view ──────────────────────────────────────────────────────────────
@@ -239,7 +341,7 @@ class _SuccessView extends StatelessWidget {
               children: [
                 Container(
                   width: 72, height: 72,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppTokens.statusGreenBg,
                     shape: BoxShape.circle,
                   ),

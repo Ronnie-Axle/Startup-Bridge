@@ -15,11 +15,11 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _email   = TextEditingController();
-  final _pass    = TextEditingController();
-  bool _obscure  = true;
+  final _email = TextEditingController();
+  final _pass = TextEditingController();
+  bool _obscure = true;
   bool _remember = false;
-  bool _loading  = false;
+  bool _loading = false;
   String? _error;
   late final AuthRepository _authRepository;
 
@@ -38,7 +38,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() { _loading = true; _error = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       await _authRepository.login(email: _email.text, password: _pass.text);
       if (mounted) context.go('/');
@@ -58,7 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
+    final wide = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     return Scaffold(
       backgroundColor: AppTokens.canvas,
@@ -77,7 +80,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   // ── Logo + heading ─────────────────────────────────────
                   Center(
                     child: Container(
-                      width: 56, height: 56,
+                      width: 56,
+                      height: 56,
                       decoration: BoxDecoration(
                         color: AppTokens.brand,
                         borderRadius: AppTokens.sm,
@@ -93,8 +97,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: AppTokens.sp8),
                   Text('Sign in to Startup Bridge',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppTokens.textSecond)),
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: AppTokens.textSecond)),
                   const SizedBox(height: AppTokens.sp32),
 
                   // ── Error banner ───────────────────────────────────────
@@ -111,8 +115,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       prefixIcon: Icon(Icons.email_outlined, size: 20),
                     ),
                     keyboardType: TextInputType.emailAddress,
-                    validator: (v) =>
-                        v == null || !v.contains('@') ? 'Enter a valid email' : null,
+                    validator: (v) => v == null || !v.contains('@')
+                        ? 'Enter a valid email'
+                        : null,
                   ),
                   const SizedBox(height: AppTokens.sp16),
                   TextFormField(
@@ -122,12 +127,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline, size: 20),
                       suffixIcon: IconButton(
-                        icon: Icon(_obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                        icon: Icon(
+                            _obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
                             size: 20),
-                        onPressed: () =>
-                            setState(() => _obscure = !_obscure),
+                        onPressed: () => setState(() => _obscure = !_obscure),
                       ),
                     ),
                     validator: (v) =>
@@ -140,11 +145,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     Checkbox(
                       value: _remember,
                       activeColor: AppTokens.brand,
-                      onChanged: (v) =>
-                          setState(() => _remember = v ?? false),
+                      onChanged: (v) => setState(() => _remember = v ?? false),
                     ),
-                    const Text('Remember me',
-                        style: TextStyle(fontSize: 13)),
+                    const Text('Remember me', style: TextStyle(fontSize: 13)),
                     const Spacer(),
                     TextButton(
                       onPressed: () {},
@@ -171,16 +174,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: AppTokens.sp16),
 
                   // ── Divider ────────────────────────────────────────────
-                  Row(children: [
-                    const Expanded(child: Divider()),
+                  const Row(children: [
+                    Expanded(child: Divider()),
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: AppTokens.sp12),
-                      child: Text('or continue with',
-                          style: TextStyle(
+                      padding: EdgeInsets.symmetric(horizontal: AppTokens.sp12),
+                      child: const Text('or continue with',
+                          style: const TextStyle(
                               fontSize: 12, color: AppTokens.textSecond)),
                     ),
-                    const Expanded(child: Divider()),
+                    Expanded(child: Divider()),
                   ]),
                   const SizedBox(height: AppTokens.sp16),
 
@@ -233,9 +235,10 @@ class _ErrorBanner extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.error_outline, color: AppTokens.statusRed, size: 18),
           const SizedBox(width: AppTokens.sp8),
-          Expanded(child: Text(message,
-              style: const TextStyle(
-                  color: AppTokens.statusRed, fontSize: 13))),
+          Expanded(
+              child: Text(message,
+                  style: const TextStyle(
+                      color: AppTokens.statusRed, fontSize: 13))),
         ]),
       );
 }

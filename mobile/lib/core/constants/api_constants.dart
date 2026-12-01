@@ -13,11 +13,26 @@ class ApiConstants {
   static const String login = '/auth/login';
   static const String register = '/auth/register';
   static const String refresh = '/auth/refresh';
+  static const String logout = '/auth/logout';
+  static const String me = '/auth/me';
 
   static const String startups = '/startups';
+  static const String myStartup = '/startups/me';
+  static const String myDashboard = '/startups/me/dashboard';
   static const String documents = '/documents';
   static const String requestUploadUrl = '/documents/request-upload-url';
   static const String investors = '/investors';
+  static const String watchlist = '/investors/watchlist';
+  static const String connections = '/investors/connections';
+
+  /// Resolves a possibly-relative media path (e.g. `/media/...`) returned by
+  /// the API into an absolute URL the client can load.
+  static String resolveMediaUrl(String? path) {
+    if (path == null || path.isEmpty) return '';
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    final root = baseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    return path.startsWith('/') ? '$root$path' : '$root/$path';
+  }
 
   // Local storage keys
   static const String accessTokenKey = 'access_token';

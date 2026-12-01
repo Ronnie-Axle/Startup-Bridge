@@ -189,7 +189,7 @@ void main() {
     expect(adapter.requests[1].path, '/api/v1/investors/matches/startup-1');
   });
 
-  test('401 refresh sends query parameter and retries once with new token',
+  test('401 refresh sends the token in the request body and retries once',
       () async {
     tokenStore.values[ApiConstants.accessTokenKey] = 'expired';
     tokenStore.values[ApiConstants.refreshTokenKey] = 'refresh-1';
@@ -213,7 +213,7 @@ void main() {
 
     expect(response.data['status'], 'ok');
     expect(adapter.requests[1].path, '/api/v1/auth/refresh');
-    expect(adapter.requests[1].query, 'refresh_token=refresh-1');
+    expect(adapter.requests[1].data, containsPair('refresh_token', 'refresh-1'));
     expect(adapter.requests.last.headers['Authorization'], 'Bearer access-2');
     expect(tokenStore.values[ApiConstants.accessTokenKey], 'access-2');
   });

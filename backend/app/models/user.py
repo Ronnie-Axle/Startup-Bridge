@@ -27,6 +27,8 @@ class User(Base):
     national_id: Mapped[str | None] = mapped_column(String(100))
     organisation: Mapped[str | None] = mapped_column(String(255))  # For regulators/investors
     regulatory_desk: Mapped[str | None] = mapped_column(String(50))  # e.g. "URA", "URSB"
+    # Incremented on refresh/logout to invalidate previously issued refresh tokens.
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

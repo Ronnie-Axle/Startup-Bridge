@@ -7,24 +7,24 @@ enum TaskState { queued, processing, done, failed }
 
 extension TaskStateX on TaskState {
   String get label => switch (this) {
-        TaskState.queued     => 'Queued — waiting for worker',
+        TaskState.queued => 'Queued — waiting for worker',
         TaskState.processing => 'AI is analysing your document…',
-        TaskState.done       => 'Analysis complete',
-        TaskState.failed     => 'Analysis failed',
+        TaskState.done => 'Analysis complete',
+        TaskState.failed => 'Analysis failed',
       };
 
   Color get color => switch (this) {
-        TaskState.queued     => AppTokens.jobQueued,
+        TaskState.queued => AppTokens.jobQueued,
         TaskState.processing => AppTokens.jobProcessing,
-        TaskState.done       => AppTokens.jobDone,
-        TaskState.failed     => AppTokens.jobFailed,
+        TaskState.done => AppTokens.jobDone,
+        TaskState.failed => AppTokens.jobFailed,
       };
 
   IconData get icon => switch (this) {
-        TaskState.queued     => Icons.schedule,
+        TaskState.queued => Icons.schedule,
         TaskState.processing => Icons.autorenew,
-        TaskState.done       => Icons.check_circle,
-        TaskState.failed     => Icons.error_outline,
+        TaskState.done => Icons.check_circle,
+        TaskState.failed => Icons.error_outline,
       };
 }
 
@@ -32,8 +32,8 @@ extension TaskStateX on TaskState {
 /// Drops into any screen that deals with async operations.
 class TaskStateBanner extends StatelessWidget {
   final TaskState state;
-  final String? detail;         // extra context, e.g. document file name
-  final VoidCallback? onRetry;  // shown only when state == failed
+  final String? detail; // extra context, e.g. document file name
+  final VoidCallback? onRetry; // shown only when state == failed
 
   const TaskStateBanner({
     super.key,
@@ -90,7 +90,7 @@ class TaskStateBanner extends StatelessWidget {
                   Text(
                     detail!,
                     style: TextStyle(
-                      color: color.withValues(alpha: 0.75),
+                      color: color,
                       fontSize: 12,
                     ),
                   ),

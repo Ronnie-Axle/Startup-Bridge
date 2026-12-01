@@ -8,28 +8,28 @@ class AppTheme {
   static const _lightScheme = ColorScheme(
     brightness: Brightness.light,
     // brand
-    primary:          AppTokens.brand,
-    onPrimary:        Colors.white,
+    primary: AppTokens.brand,
+    onPrimary: Colors.white,
     primaryContainer: AppTokens.tintLight,
     onPrimaryContainer: AppTokens.brandDark,
     // secondary
-    secondary:        Color(0xFF3B82F6),
-    onSecondary:      Colors.white,
+    secondary: Color(0xFF3B82F6),
+    onSecondary: Colors.white,
     secondaryContainer: AppTokens.tintMid,
     onSecondaryContainer: AppTokens.brandDark,
     // surfaces
-    surface:          AppTokens.surface,
-    onSurface:        AppTokens.textPrimary,
+    surface: AppTokens.surface,
+    onSurface: AppTokens.textPrimary,
     surfaceContainerHighest: AppTokens.canvas,
     onSurfaceVariant: AppTokens.textSecond,
     // error
-    error:            AppTokens.statusRed,
-    onError:          Colors.white,
-    errorContainer:   AppTokens.statusRedBg,
+    error: AppTokens.statusRed,
+    onError: Colors.white,
+    errorContainer: AppTokens.statusRedBg,
     onErrorContainer: AppTokens.statusRed,
     // outline
-    outline:          AppTokens.border,
-    outlineVariant:   AppTokens.divider,
+    outline: AppTokens.border,
+    outlineVariant: AppTokens.divider,
   );
 
   static final light = _buildTheme(_lightScheme);
@@ -56,21 +56,21 @@ class AppTheme {
         scaffoldBackgroundColor: AppTokens.canvas,
 
         // ── App bar ─────────────────────────────────────────────────────────
-        appBarTheme: AppBarTheme(
-          backgroundColor: AppTokens.surface,
-          foregroundColor: AppTokens.textPrimary,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: AppTokens.brand,
+          foregroundColor: Colors.white,
           elevation: 0,
-          scrolledUnderElevation: 1,
-          shadowColor: AppTokens.border,
+          scrolledUnderElevation: 0,
+          shadowColor: AppTokens.brandDark,
           surfaceTintColor: Colors.transparent,
-          titleTextStyle: const TextStyle(
+          titleTextStyle: TextStyle(
             fontFamily: 'Inter',
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppTokens.textPrimary,
+            color: Colors.white,
           ),
-          iconTheme: const IconThemeData(color: AppTokens.textPrimary),
-          actionsIconTheme: const IconThemeData(color: AppTokens.textSecond),
+          iconTheme: IconThemeData(color: Colors.white),
+          actionsIconTheme: IconThemeData(color: Colors.white),
         ),
 
         // ── Cards ────────────────────────────────────────────────────────────
@@ -86,41 +86,41 @@ class AppTheme {
 
         // ── Navigation bar (mobile bottom bar) ───────────────────────────────
         navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: AppTokens.surface,
+          backgroundColor: AppTokens.brand,
           indicatorColor: AppTokens.tintLight,
           iconTheme: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
-              return const IconThemeData(color: AppTokens.brand);
+              return const IconThemeData(color: AppTokens.brandDark);
             }
-            return const IconThemeData(color: AppTokens.textSecond);
+            return const IconThemeData(color: Colors.white);
           }),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
               return const TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.w700,
-                  color: AppTokens.brand);
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white);
             }
             return const TextStyle(
-                fontSize: 11, color: AppTokens.textSecond);
+                fontSize: 11, color: Colors.white, fontWeight: FontWeight.w500);
           }),
           surfaceTintColor: Colors.transparent,
-          shadowColor: AppTokens.border,
+          shadowColor: AppTokens.brandDark,
           elevation: 1,
         ),
 
         // ── Navigation rail (desktop) ─────────────────────────────────────────
-        navigationRailTheme: NavigationRailThemeData(
+        navigationRailTheme: const NavigationRailThemeData(
           backgroundColor: AppTokens.surface,
           indicatorColor: AppTokens.tintLight,
-          selectedIconTheme:
-              const IconThemeData(color: AppTokens.brand),
-          unselectedIconTheme:
-              const IconThemeData(color: AppTokens.textSecond),
-          selectedLabelTextStyle: const TextStyle(
-              fontSize: 12, fontWeight: FontWeight.w700,
+          selectedIconTheme: IconThemeData(color: AppTokens.brand),
+          unselectedIconTheme: IconThemeData(color: AppTokens.textSecond),
+          selectedLabelTextStyle: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
               color: AppTokens.brand),
-          unselectedLabelTextStyle: const TextStyle(
-              fontSize: 12, color: AppTokens.textSecond),
+          unselectedLabelTextStyle:
+              TextStyle(fontSize: 12, color: AppTokens.textSecond),
           elevation: 0,
         ),
 
@@ -130,10 +130,9 @@ class AppTheme {
             backgroundColor: AppTokens.brand,
             foregroundColor: Colors.white,
             minimumSize: const Size.fromHeight(48),
-            shape:
-                RoundedRectangleBorder(borderRadius: AppTokens.button),
-            textStyle: const TextStyle(
-                fontWeight: FontWeight.w700, fontSize: 15),
+            shape: RoundedRectangleBorder(borderRadius: AppTokens.button),
+            textStyle:
+                const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
           ),
         ),
 
@@ -143,10 +142,9 @@ class AppTheme {
             foregroundColor: AppTokens.brand,
             side: const BorderSide(color: AppTokens.brand),
             minimumSize: const Size.fromHeight(48),
-            shape:
-                RoundedRectangleBorder(borderRadius: AppTokens.button),
-            textStyle: const TextStyle(
-                fontWeight: FontWeight.w600, fontSize: 14),
+            shape: RoundedRectangleBorder(borderRadius: AppTokens.button),
+            textStyle:
+                const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
         ),
 
@@ -154,8 +152,8 @@ class AppTheme {
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(
             foregroundColor: AppTokens.brand,
-            textStyle: const TextStyle(
-                fontWeight: FontWeight.w600, fontSize: 14),
+            textStyle:
+                const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
         ),
 
@@ -175,11 +173,10 @@ class AppTheme {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: AppTokens.input,
-            borderSide:
-                const BorderSide(color: AppTokens.brand, width: 2),
+            borderSide: const BorderSide(color: AppTokens.brand, width: 2),
           ),
           labelStyle: const TextStyle(color: AppTokens.textSecond),
-          hintStyle: const TextStyle(color: AppTokens.textDisabled),
+          hintStyle: const TextStyle(color: AppTokens.textSecond),
         ),
 
         // ── Chips ─────────────────────────────────────────────────────────────
@@ -187,7 +184,8 @@ class AppTheme {
           backgroundColor: AppTokens.canvas,
           selectedColor: AppTokens.tintLight,
           checkmarkColor: AppTokens.brand,
-          labelStyle: const TextStyle(fontSize: 13, color: AppTokens.textPrimary),
+          labelStyle:
+              const TextStyle(fontSize: 13, color: AppTokens.textPrimary),
           side: const BorderSide(color: AppTokens.border),
           shape: RoundedRectangleBorder(borderRadius: AppTokens.chip),
           padding: const EdgeInsets.symmetric(
@@ -221,41 +219,54 @@ class AppTheme {
         // ── Text theme ────────────────────────────────────────────────────────
         textTheme: const TextTheme(
           displaySmall: TextStyle(
-              fontSize: 30, fontWeight: FontWeight.w800,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
               color: AppTokens.textPrimary),
           headlineMedium: TextStyle(
-              fontSize: 24, fontWeight: FontWeight.w700,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
               color: AppTokens.textPrimary),
           headlineSmall: TextStyle(
-              fontSize: 20, fontWeight: FontWeight.w700,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
               color: AppTokens.textPrimary),
           titleLarge: TextStyle(
-              fontSize: 18, fontWeight: FontWeight.w700,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
               color: AppTokens.textPrimary),
           titleMedium: TextStyle(
-              fontSize: 16, fontWeight: FontWeight.w600,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
               color: AppTokens.textPrimary),
           titleSmall: TextStyle(
-              fontSize: 14, fontWeight: FontWeight.w600,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
               color: AppTokens.textPrimary),
           bodyLarge: TextStyle(
-              fontSize: 15, fontWeight: FontWeight.w400,
+              fontSize: 15,
+              fontWeight: FontWeight.w400,
               color: AppTokens.textPrimary),
           bodyMedium: TextStyle(
-              fontSize: 14, fontWeight: FontWeight.w400,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
               color: AppTokens.textPrimary),
           bodySmall: TextStyle(
-              fontSize: 12, fontWeight: FontWeight.w400,
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
               color: AppTokens.textSecond),
           labelLarge: TextStyle(
-              fontSize: 13, fontWeight: FontWeight.w600,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
               color: AppTokens.textSecond),
           labelMedium: TextStyle(
-              fontSize: 12, fontWeight: FontWeight.w500,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
               color: AppTokens.textSecond),
           labelSmall: TextStyle(
-              fontSize: 11, fontWeight: FontWeight.w500,
-              color: AppTokens.textSecond, letterSpacing: 0.3),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: AppTokens.textSecond,
+              letterSpacing: 0.3),
         ),
       );
 }

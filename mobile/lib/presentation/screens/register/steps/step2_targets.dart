@@ -20,13 +20,13 @@ class Step2Targets extends StatefulWidget {
 }
 
 class _Step2TargetsState extends State<Step2Targets> {
-  late List<KpiTarget>    _kpis  = List.from(widget.charter.kpiTargets);
-  late List<StrategicGoal> _goals = List.from(widget.charter.goals);
+  late final List<KpiTarget> _kpis = List.from(widget.charter.kpiTargets);
+  late final List<StrategicGoal> _goals = List.from(widget.charter.goals);
 
   static const _uuid = Uuid();
 
-  void _emit() => widget.onChanged(
-      widget.charter.copyWith(kpiTargets: _kpis, goals: _goals));
+  void _emit() => widget
+      .onChanged(widget.charter.copyWith(kpiTargets: _kpis, goals: _goals));
 
   // ── KPI helpers ─────────────────────────────────────────────────────────
 
@@ -72,8 +72,8 @@ class _Step2TargetsState extends State<Step2Targets> {
   }
 
   void _toggleGoal(int i) {
-    setState(() => _goals[i] =
-        _goals[i].copyWith(achieved: !_goals[i].achieved));
+    setState(
+        () => _goals[i] = _goals[i].copyWith(achieved: !_goals[i].achieved));
     _emit();
   }
 
@@ -94,12 +94,11 @@ class _Step2TargetsState extends State<Step2Targets> {
           subtitle: 'Measurable milestones you are aiming for',
           children: [
             if (_kpis.isEmpty)
-              _EmptyHint(
+              const _EmptyHint(
                 message: 'No KPIs added yet. Tap + to add your first target.',
                 icon: Icons.flag_outlined,
               ),
-            ..._kpis.asMap().entries.map((e) =>
-                _KpiCard(
+            ..._kpis.asMap().entries.map((e) => _KpiCard(
                   index: e.key,
                   kpi: e.value,
                   onChanged: (v) => _updateKpi(e.key, v),
@@ -122,7 +121,7 @@ class _Step2TargetsState extends State<Step2Targets> {
           subtitle: 'Near-term operational objectives',
           children: [
             if (_byHorizon(GoalHorizon.shortTerm).isEmpty)
-              _EmptyHint(
+              const _EmptyHint(
                 message: 'Add what you plan to achieve in the next 3–6 months.',
                 icon: Icons.directions_run,
               ),
@@ -152,7 +151,7 @@ class _Step2TargetsState extends State<Step2Targets> {
           subtitle: 'Strategic annual goals',
           children: [
             if (_byHorizon(GoalHorizon.annual).isEmpty)
-              _EmptyHint(
+              const _EmptyHint(
                 message: 'What do you want to achieve by end of the year?',
                 icon: Icons.calendar_month_outlined,
               ),
@@ -199,11 +198,11 @@ class _KpiCard extends StatefulWidget {
 }
 
 class _KpiCardState extends State<_KpiCard> {
-  late final _name  = TextEditingController(text: widget.kpi.name);
+  late final _name = TextEditingController(text: widget.kpi.name);
   late final _value = TextEditingController(
       text: widget.kpi.value > 0 ? widget.kpi.value.toString() : '');
-  late KpiUnit    _unit = widget.kpi.unit;
-  late DateTime?  _date = widget.kpi.targetDate;
+  late KpiUnit _unit = widget.kpi.unit;
+  late DateTime? _date = widget.kpi.targetDate;
 
   void _emit() => widget.onChanged(widget.kpi.copyWith(
         name: _name.text.trim(),
@@ -233,7 +232,8 @@ class _KpiCardState extends State<_KpiCard> {
         // Header row
         Row(children: [
           Container(
-            width: 24, height: 24,
+            width: 24,
+            height: 24,
             decoration: BoxDecoration(
                 color: AppTokens.brand, borderRadius: AppTokens.chip),
             child: Center(
@@ -297,14 +297,14 @@ class _KpiCardState extends State<_KpiCard> {
           Expanded(
             flex: 2,
             child: DropdownButtonFormField<KpiUnit>(
-              value: _unit,
-              decoration: const InputDecoration(
-                  labelText: 'Unit', isDense: true),
+              initialValue: _unit,
+              decoration:
+                  const InputDecoration(labelText: 'Unit', isDense: true),
               items: KpiUnit.values
                   .map((u) => DropdownMenuItem(
                         value: u,
-                        child: Text(u.label,
-                            style: const TextStyle(fontSize: 13)),
+                        child:
+                            Text(u.label, style: const TextStyle(fontSize: 13)),
                       ))
                   .toList(),
               onChanged: (v) {
@@ -321,7 +321,8 @@ class _KpiCardState extends State<_KpiCard> {
           onTap: () async {
             final picked = await showDatePicker(
               context: context,
-              initialDate: _date ?? DateTime.now().add(const Duration(days: 90)),
+              initialDate:
+                  _date ?? DateTime.now().add(const Duration(days: 90)),
               firstDate: DateTime.now(),
               lastDate: DateTime.now().add(const Duration(days: 1825)),
             );
@@ -350,7 +351,7 @@ class _KpiCardState extends State<_KpiCard> {
                 style: TextStyle(
                   fontSize: 13,
                   color: _date == null
-                      ? AppTokens.textDisabled
+                      ? AppTokens.textSecond
                       : AppTokens.textPrimary,
                 ),
               ),
@@ -361,8 +362,8 @@ class _KpiCardState extends State<_KpiCard> {
                     setState(() => _date = null);
                     _emit();
                   },
-                  child: const Icon(Icons.close, size: 14,
-                      color: AppTokens.textSecond),
+                  child: const Icon(Icons.close,
+                      size: 14, color: AppTokens.textSecond),
                 ),
               ],
             ]),
@@ -394,7 +395,7 @@ class _GoalCard extends StatefulWidget {
 
 class _GoalCardState extends State<_GoalCard> {
   late final _title = TextEditingController(text: widget.goal.title);
-  late final _desc  = TextEditingController(text: widget.goal.description ?? '');
+  late final _desc = TextEditingController(text: widget.goal.description ?? '');
 
   void _emit() => widget.onChanged(widget.goal.copyWith(
         title: _title.text.trim(),
@@ -415,12 +416,12 @@ class _GoalCardState extends State<_GoalCard> {
       margin: const EdgeInsets.only(bottom: AppTokens.sp10),
       padding: const EdgeInsets.all(AppTokens.sp12),
       decoration: BoxDecoration(
-        color: achieved
-            ? AppTokens.statusGreenBg
-            : AppTokens.surface,
+        color: achieved ? AppTokens.statusGreenBg : AppTokens.surface,
         borderRadius: AppTokens.sm,
         border: Border.all(
-          color: achieved ? AppTokens.statusGreen.withValues(alpha: 0.4) : AppTokens.border,
+          color: achieved
+              ? AppTokens.statusGreen.withValues(alpha: 0.4)
+              : AppTokens.border,
         ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -428,9 +429,7 @@ class _GoalCardState extends State<_GoalCard> {
           GestureDetector(
             onTap: widget.onToggle,
             child: Icon(
-              achieved
-                  ? Icons.check_circle
-                  : Icons.radio_button_unchecked,
+              achieved ? Icons.check_circle : Icons.radio_button_unchecked,
               size: 20,
               color: achieved ? AppTokens.statusGreen : AppTokens.textSecond,
             ),
@@ -444,9 +443,7 @@ class _GoalCardState extends State<_GoalCard> {
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
                 decoration: achieved ? TextDecoration.lineThrough : null,
-                color: achieved
-                    ? AppTokens.textSecond
-                    : AppTokens.textPrimary,
+                color: achieved ? AppTokens.textSecond : AppTokens.textPrimary,
               ),
               decoration: const InputDecoration(
                 hintText: 'Goal title…',
@@ -501,8 +498,8 @@ class _EmptyHint extends StatelessWidget {
           const SizedBox(width: AppTokens.sp8),
           Expanded(
             child: Text(message,
-                style: const TextStyle(
-                    fontSize: 13, color: AppTokens.textSecond)),
+                style:
+                    const TextStyle(fontSize: 13, color: AppTokens.textSecond)),
           ),
         ]),
       );

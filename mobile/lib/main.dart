@@ -124,7 +124,10 @@ class StartupBridgeApp extends StatelessWidget {
       title: 'Startup Bridge',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      // The app is designed around a single light palette; screens hard-code
+      // light surfaces, so honouring the OS dark mode made text render light
+      // on light backgrounds (unreadable) and turned the nav bars navy.
+      themeMode: ThemeMode.light,
       routerConfig: _router,
     );
   }

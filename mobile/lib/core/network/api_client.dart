@@ -92,7 +92,7 @@ class _AuthInterceptor extends Interceptor {
 
       final response = await _dio.post(
         ApiConstants.refresh,
-        queryParameters: {'refresh_token': refreshToken},
+        data: {'refresh_token': refreshToken},
         options: Options(extra: {'skipAuthRefresh': true}),
       );
       await _storage.write(

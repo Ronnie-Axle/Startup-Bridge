@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/status_badge.dart';
 import 'package:startup_bridge/data/repositories/document_repository.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 
 class DocumentsLibraryScreen extends StatefulWidget {
   final String startupId;
@@ -26,6 +27,9 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
   List<_DocItem> _docs = [];
   bool _loading = true;
   String? _error;
+  String? _startupId;
+
+  String get _id => _startupId ?? widget.startupId;
 
   @override
   void initState() {
@@ -41,8 +45,8 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
       _error = null;
     });
     try {
-      final response =
-          await _documentRepository.listDocuments(widget.startupId);
+      _startupId ??= await StartupRepository.resolveCurrentId(widget.startupId);
+      final response = await _documentRepository.listDocuments(_id);
       if (!mounted) return;
       setState(() {
         _docs = response.map(_DocItem.fromJson).toList();
@@ -63,14 +67,13 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
   List<_DocItem> get _filtered => _docs.where((d) {
         final matchSearch = _search.isEmpty ||
             d.name.toLowerCase().contains(_search.toLowerCase());
-        final matchType =
-            _filterType == null || d.type == _filterType;
+        final matchType = _filterType == null || d.type == _filterType;
         return matchSearch && matchType;
       }).toList();
 
   @override
   Widget build(BuildContext context) {
-    final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
+    final wide = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     return Scaffold(
       backgroundColor: AppTokens.canvas,
@@ -85,8 +88,7 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
           IconButton(
             tooltip: 'Upload document',
             icon: const Icon(Icons.upload_file),
-            onPressed: () =>
-                context.go('/docs/upload/${widget.startupId}'),
+            onPressed: () => context.go('/docs/upload/$_id'),
           ),
         ],
       ),
@@ -135,21 +137,24 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
             padding: EdgeInsets.symmetric(
               horizontal: wide ? AppTokens.sp32 : AppTokens.sp16,
             ),
-            child: Row(children: [
-              _StatChip(label: '${_docs.length} total', icon: Icons.folder),
-              const SizedBox(width: AppTokens.sp8),
-              _StatChip(
-                label: '${_docs.where((d) => d.status == 'verified').length} verified',
-                icon: Icons.verified,
-                color: AppTokens.statusCompliant,
-              ),
-              const SizedBox(width: AppTokens.sp8),
-              _StatChip(
-                label: '${_docs.where((d) => d.status == 'analyzing').length} processing',
-                icon: Icons.autorenew,
-                color: AppTokens.jobProcessing,
-              ),
-            ]),
+            child: Wrap(
+                spacing: AppTokens.sp8,
+                runSpacing: AppTokens.sp8,
+                children: [
+                  _StatChip(label: '${_docs.length} total', icon: Icons.folder),
+                  _StatChip(
+                    label:
+                        '${_docs.where((d) => d.status == 'verified').length} verified',
+                    icon: Icons.verified,
+                    color: AppTokens.statusCompliant,
+                  ),
+                  _StatChip(
+                    label:
+                        '${_docs.where((d) => d.status == 'analyzing').length} processing',
+                    icon: Icons.autorenew,
+                    color: AppTokens.jobProcessing,
+                  ),
+                ]),
           ),
           const SizedBox(height: AppTokens.sp12),
 
@@ -172,35 +177,35 @@ class _DocumentsLibraryScreenState extends State<DocumentsLibraryScreen> {
                         ),
                       )
                     : _filtered.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.folder_open, size: 48,
-                            color: AppTokens.textDisabled),
-                        const SizedBox(height: AppTokens.sp8),
-                        const Text('No documents match your filter.'),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: wide ? AppTokens.sp32 : AppTokens.sp16,
-                      vertical: AppTokens.sp4,
-                    ),
-                    itemCount: _filtered.length,
-                    itemBuilder: (_, i) => _DocTile(
-                      doc: _filtered[i],
-                      onTap: () => context.go(
-                          '/docs/detail/${_filtered[i].id}'),
-                    ),
-                  ),
+                        ? const Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.folder_open,
+                                    size: 48, color: AppTokens.textDisabled),
+                                SizedBox(height: AppTokens.sp8),
+                                Text('No documents match your filter.'),
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.symmetric(
+                              horizontal:
+                                  wide ? AppTokens.sp32 : AppTokens.sp16,
+                              vertical: AppTokens.sp4,
+                            ),
+                            itemCount: _filtered.length,
+                            itemBuilder: (_, i) => _DocTile(
+                              doc: _filtered[i],
+                              onTap: () =>
+                                  context.go('/docs/detail/${_filtered[i].id}'),
+                            ),
+                          ),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () =>
-            context.go('/docs/upload/${widget.startupId}'),
+        onPressed: () => context.go('/docs/upload/$_id'),
         icon: const Icon(Icons.upload_file),
         label: const Text('Upload'),
       ),
@@ -217,7 +222,8 @@ class _DocItem {
   final String status;
   final String date;
   final String size;
-  const _DocItem(this.id, this.name, this.type, this.status, this.date, this.size);
+  const _DocItem(
+      this.id, this.name, this.type, this.status, this.date, this.size);
 
   factory _DocItem.fromJson(Map<String, dynamic> json) {
     final type = DocumentType.values.firstWhere(
@@ -251,13 +257,13 @@ class _DocTile extends StatelessWidget {
   const _DocTile({required this.doc, required this.onTap});
 
   IconData _typeIcon(DocumentType t) => switch (t) {
-        DocumentType.businessPlan      => Icons.description,
+        DocumentType.businessPlan => Icons.description,
         DocumentType.financialStatement => Icons.bar_chart,
-        DocumentType.registrationCert  => Icons.business,
-        DocumentType.taxClearance      => Icons.receipt_long,
-        DocumentType.pitchDeck         => Icons.slideshow,
+        DocumentType.registrationCert => Icons.business,
+        DocumentType.taxClearance => Icons.receipt_long,
+        DocumentType.pitchDeck => Icons.slideshow,
         DocumentType.environmentalImpact => Icons.eco,
-        _                              => Icons.insert_drive_file,
+        _ => Icons.insert_drive_file,
       };
 
   @override
@@ -286,8 +292,8 @@ class _DocTile extends StatelessWidget {
   }
 
   Widget _docStatusBadge(String status) => switch (status) {
-        'verified'  => StatusBadge.compliant(),
-        'analyzed'  => const StatusBadge(
+        'verified' => StatusBadge.compliant(),
+        'analyzed' => const StatusBadge(
             label: 'Analysed',
             color: AppTokens.jobDone,
             bgColor: AppTokens.statusGreenBg,
@@ -297,7 +303,7 @@ class _DocTile extends StatelessWidget {
             color: AppTokens.jobProcessing,
             bgColor: AppTokens.statusBlueBg,
             icon: Icons.autorenew),
-        _           => StatusBadge.pending(),
+        _ => StatusBadge.pending(),
       };
 }
 

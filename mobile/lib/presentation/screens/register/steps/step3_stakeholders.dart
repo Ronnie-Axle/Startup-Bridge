@@ -19,7 +19,8 @@ class Step3Stakeholders extends StatefulWidget {
 }
 
 class _Step3StakeholdersState extends State<Step3Stakeholders> {
-  late List<Stakeholder> _stakeholders = List.from(widget.charter.stakeholders);
+  late final List<Stakeholder> _stakeholders =
+      List.from(widget.charter.stakeholders);
   static const _uuid = Uuid();
 
   void _emit() =>
@@ -44,11 +45,12 @@ class _Step3StakeholdersState extends State<Step3Stakeholders> {
     _emit();
   }
 
-  List<_IndexedStakeholder> _byGroup(StakeholderGroup g) =>
-      _stakeholders.asMap().entries
-          .where((e) => e.value.group == g)
-          .map((e) => _IndexedStakeholder(e.key, e.value))
-          .toList();
+  List<_IndexedStakeholder> _byGroup(StakeholderGroup g) => _stakeholders
+      .asMap()
+      .entries
+      .where((e) => e.value.group == g)
+      .map((e) => _IndexedStakeholder(e.key, e.value))
+      .toList();
 
   @override
   Widget build(BuildContext context) {
@@ -74,9 +76,7 @@ class _Step3StakeholdersState extends State<Step3Stakeholders> {
                   'regulators, investors, customers, and advisors. '
                   'These drive your compliance desk routing and investor matching.',
                   style: TextStyle(
-                      fontSize: 12,
-                      color: AppTokens.statusBlue,
-                      height: 1.4),
+                      fontSize: 12, color: AppTokens.statusBlue, height: 1.4),
                 ),
               ),
             ],
@@ -101,8 +101,7 @@ class _Step3StakeholdersState extends State<Step3Stakeholders> {
                             fontSize: 13, color: AppTokens.textSecond),
                       ),
                     ),
-                  ..._byGroup(group).map((is_) =>
-                      _StakeholderCard(
+                  ..._byGroup(group).map((is_) => _StakeholderCard(
                         indexed: is_,
                         onChanged: (s) => _update(is_.index, s),
                         onDelete: () => _remove(is_.index),
@@ -115,8 +114,7 @@ class _Step3StakeholdersState extends State<Step3Stakeholders> {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 40),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: AppTokens.sp12,
-                          vertical: AppTokens.sp8),
+                          horizontal: AppTokens.sp12, vertical: AppTokens.sp8),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
@@ -129,21 +127,19 @@ class _Step3StakeholdersState extends State<Step3Stakeholders> {
   }
 
   IconData _groupIcon(StakeholderGroup g) => switch (g) {
-        StakeholderGroup.investor  => Icons.attach_money,
+        StakeholderGroup.investor => Icons.attach_money,
         StakeholderGroup.regulator => Icons.shield_outlined,
-        StakeholderGroup.customer  => Icons.handshake_outlined,
-        StakeholderGroup.team      => Icons.person_outline,
+        StakeholderGroup.customer => Icons.handshake_outlined,
+        StakeholderGroup.team => Icons.person_outline,
       };
 
   String _groupHint(StakeholderGroup g) => switch (g) {
-        StakeholderGroup.investor  =>
-            'Angels, VCs, impact funds, grants',
+        StakeholderGroup.investor => 'Angels, VCs, impact funds, grants',
         StakeholderGroup.regulator =>
-            'URSB, URA, NEMA, FIA, BOU, UCC, PPDA, UNBS',
-        StakeholderGroup.customer  =>
-            'Target customers, pilot partners, distributors',
-        StakeholderGroup.team      =>
-            'Co-founders, advisors, board members',
+          'URSB, URA, NEMA, FIA, BOU, UCC, PPDA, UNBS',
+        StakeholderGroup.customer =>
+          'Target customers, pilot partners, distributors',
+        StakeholderGroup.team => 'Co-founders, advisors, board members',
       };
 }
 
@@ -185,11 +181,11 @@ class _StakeholderCardState extends State<_StakeholderCard> {
   void initState() {
     super.initState();
     final s = widget.indexed.stakeholder;
-    _name    = TextEditingController(text: s.name);
-    _role    = TextEditingController(text: s.role ?? '');
-    _goal    = TextEditingController(text: s.engagementGoal ?? '');
+    _name = TextEditingController(text: s.name);
+    _role = TextEditingController(text: s.role ?? '');
+    _goal = TextEditingController(text: s.engagementGoal ?? '');
     _contact = TextEditingController(text: s.contact ?? '');
-    _notes   = TextEditingController(text: s.notes ?? '');
+    _notes = TextEditingController(text: s.notes ?? '');
     _priority = s.priority;
     _expanded = s.name.isEmpty;
   }
@@ -197,18 +193,21 @@ class _StakeholderCardState extends State<_StakeholderCard> {
   Stakeholder get _s => widget.indexed.stakeholder;
 
   void _emit() => widget.onChanged(_s.copyWith(
-        name:            _name.text.trim(),
-        role:            _role.text.trim().isEmpty ? null : _role.text.trim(),
-        engagementGoal:  _goal.text.trim().isEmpty ? null : _goal.text.trim(),
-        contact:         _contact.text.trim().isEmpty ? null : _contact.text.trim(),
-        notes:           _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-        priority:        _priority,
+        name: _name.text.trim(),
+        role: _role.text.trim().isEmpty ? null : _role.text.trim(),
+        engagementGoal: _goal.text.trim().isEmpty ? null : _goal.text.trim(),
+        contact: _contact.text.trim().isEmpty ? null : _contact.text.trim(),
+        notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+        priority: _priority,
       ));
 
   @override
   void dispose() {
-    _name.dispose(); _role.dispose(); _goal.dispose();
-    _contact.dispose(); _notes.dispose();
+    _name.dispose();
+    _role.dispose();
+    _goal.dispose();
+    _contact.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
@@ -230,8 +229,8 @@ class _StakeholderCardState extends State<_StakeholderCard> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // ── Collapsed header ─────────────────────────────────────────
         InkWell(
-          borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppTokens.r8)),
+          borderRadius:
+              const BorderRadius.vertical(top: Radius.circular(AppTokens.r8)),
           onTap: () => setState(() => _expanded = !_expanded),
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -239,9 +238,10 @@ class _StakeholderCardState extends State<_StakeholderCard> {
             child: Row(children: [
               // Priority dot
               Container(
-                width: 10, height: 10,
-                decoration: BoxDecoration(
-                    color: priorityColor, shape: BoxShape.circle),
+                width: 10,
+                height: 10,
+                decoration:
+                    BoxDecoration(color: priorityColor, shape: BoxShape.circle),
               ),
               const SizedBox(width: AppTokens.sp8),
               Expanded(
@@ -251,20 +251,21 @@ class _StakeholderCardState extends State<_StakeholderCard> {
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                     color: _name.text.isEmpty
-                        ? AppTokens.textDisabled
+                        ? AppTokens.textSecond
                         : AppTokens.textPrimary,
                   ),
                 ),
               ),
               Icon(
                 _expanded ? Icons.expand_less : Icons.expand_more,
-                size: 18, color: AppTokens.textSecond,
+                size: 18,
+                color: AppTokens.textSecond,
               ),
               const SizedBox(width: AppTokens.sp4),
               GestureDetector(
                 onTap: widget.onDelete,
-                child: const Icon(Icons.close, size: 16,
-                    color: AppTokens.statusRed),
+                child: const Icon(Icons.close,
+                    size: 16, color: AppTokens.statusRed),
               ),
             ]),
           ),
@@ -275,27 +276,39 @@ class _StakeholderCardState extends State<_StakeholderCard> {
           const Divider(height: 1),
           Padding(
             padding: const EdgeInsets.all(AppTokens.sp12),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-              _InlineField(label: 'Name *', ctrl: _name, onEdit: _emit,
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _InlineField(
+                  label: 'Name *',
+                  ctrl: _name,
+                  onEdit: _emit,
                   hint: _s.group == StakeholderGroup.regulator
                       ? 'e.g. URSB, URA, Catalyst Fund'
                       : 'Full name or organisation'),
-              _InlineField(label: 'Role / Title', ctrl: _role, onEdit: _emit,
+              _InlineField(
+                  label: 'Role / Title',
+                  ctrl: _role,
+                  onEdit: _emit,
                   hint: 'e.g. Lead Investor, Desk Officer'),
-              _InlineField(label: 'Engagement Goal', ctrl: _goal, onEdit: _emit,
-                  hint: 'e.g. Seed funding, Licensing clearance, Pilot partnership'),
-              _InlineField(label: 'Contact (email / phone)', ctrl: _contact,
+              _InlineField(
+                  label: 'Engagement Goal',
+                  ctrl: _goal,
+                  onEdit: _emit,
+                  hint:
+                      'e.g. Seed funding, Licensing clearance, Pilot partnership'),
+              _InlineField(
+                  label: 'Contact (email / phone)',
+                  ctrl: _contact,
                   onEdit: _emit),
-              _InlineField(label: 'Notes', ctrl: _notes, onEdit: _emit,
-                  maxLines: 2),
+              _InlineField(
+                  label: 'Notes', ctrl: _notes, onEdit: _emit, maxLines: 2),
               const SizedBox(height: AppTokens.sp8),
 
               // Priority selector
               Row(children: [
                 const Text('Priority:',
-                    style: TextStyle(fontSize: 12, color: AppTokens.textSecond)),
+                    style:
+                        TextStyle(fontSize: 12, color: AppTokens.textSecond)),
                 const SizedBox(width: AppTokens.sp8),
                 ...[1, 2, 3].map((p) {
                   final c = switch (p) {
@@ -318,19 +331,20 @@ class _StakeholderCardState extends State<_StakeholderCard> {
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: AppTokens.sp10, vertical: AppTokens.sp4),
+                            horizontal: AppTokens.sp10,
+                            vertical: AppTokens.sp4),
                         decoration: BoxDecoration(
-                          color: sel ? c.withValues(alpha: 0.15) : AppTokens.canvas,
+                          color: sel
+                              ? c.withValues(alpha: 0.15)
+                              : AppTokens.canvas,
                           borderRadius: AppTokens.chip,
-                          border: Border.all(
-                              color: sel ? c : AppTokens.border),
+                          border: Border.all(color: sel ? c : AppTokens.border),
                         ),
                         child: Text(lbl,
                             style: TextStyle(
                                 fontSize: 11,
-                                fontWeight: sel
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
+                                fontWeight:
+                                    sel ? FontWeight.w700 : FontWeight.w500,
                                 color: sel ? c : AppTokens.textSecond)),
                       ),
                     ),

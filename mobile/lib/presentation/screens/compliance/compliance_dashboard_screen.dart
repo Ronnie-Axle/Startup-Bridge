@@ -27,6 +27,9 @@ class _ComplianceDashboardScreenState
   Map<String, dynamic>? _compliance;
   TaskState _analysisState = TaskState.processing;
   String? _error;
+  String? _startupId;
+
+  String get _id => _startupId ?? widget.startupId;
 
   @override
   void initState() {
@@ -42,8 +45,8 @@ class _ComplianceDashboardScreenState
       _error = null;
     });
     try {
-      final result =
-          await _startupRepository.getComplianceStatus(widget.startupId);
+      _startupId ??= await StartupRepository.resolveCurrentId(widget.startupId);
+      final result = await _startupRepository.getComplianceStatus(_id);
       if (!mounted) return;
       setState(() {
         _compliance = result;
@@ -51,14 +54,21 @@ class _ComplianceDashboardScreenState
       });
     } on DioException catch (error) {
       if (!mounted) return;
-      final response = error.response?.data;
       setState(() {
-        _error = response is Map && response['detail'] is String
-            ? response['detail'] as String
-            : 'Unable to load compliance status.';
+        _error = _messageFor(error, 'Unable to load compliance status.');
         _analysisState = TaskState.failed;
       });
     }
+  }
+
+  String _messageFor(DioException error, String fallback) {
+    if (error.response?.statusCode == 404) {
+      return 'No startup profile found for your account.';
+    }
+    final response = error.response?.data;
+    return response is Map && response['detail'] is String
+        ? response['detail'] as String
+        : fallback;
   }
 
   Future<void> _rerunAnalysis() async {
@@ -67,15 +77,13 @@ class _ComplianceDashboardScreenState
       _error = null;
     });
     try {
-      await _startupRepository.analyzeStartup(widget.startupId);
+      _startupId ??= await StartupRepository.resolveCurrentId(widget.startupId);
+      await _startupRepository.analyzeStartup(_id);
       await _loadCompliance();
     } on DioException catch (error) {
       if (!mounted) return;
-      final response = error.response?.data;
       setState(() {
-        _error = response is Map && response['detail'] is String
-            ? response['detail'] as String
-            : 'Unable to run compliance analysis.';
+        _error = _messageFor(error, 'Unable to run compliance analysis.');
         _analysisState = TaskState.failed;
       });
     }
@@ -120,7 +128,7 @@ class _ComplianceDashboardScreenState
           if (_analysisState == TaskState.processing) ...[
             TaskStateBanner(
               state: _analysisState,
-              detail: 'Startup: ${widget.startupId}',
+              detail: 'Startup: $_id',
             ),
             const SizedBox(height: AppTokens.sp16),
           ],
@@ -201,7 +209,7 @@ class _ComplianceDashboardScreenState
                   ),
                   trailing: const Icon(Icons.arrow_forward),
                   onTap: () => context.go(
-                    '/compliance/desk/$desk?startupId=${widget.startupId}',
+                    '/compliance/desk/$desk?startupId=$_id',
                   ),
                 ),
               ),

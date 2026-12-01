@@ -1,107 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:mime/mime.dart';
 import 'package:startup_bridge/core/constants/api_constants.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/page_wrapper.dart';
 import 'package:startup_bridge/core/widgets/status_badge.dart';
 import 'package:startup_bridge/data/models/registration_model.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 import 'package:startup_bridge/presentation/screens/register/register_wizard_screen.dart';
 
 import 'dart:typed_data';
 
-// ── Demo fixture — replaced by API data in production ─────────────────────────
-final _demoCharter = StartupCharter(
-  name: 'Kampala FinTech Ltd',
-  tagline: 'Mobile-first finance for unbanked Ugandans',
-  sector: 'Financial Technology',
-  stage: StartupStageReg.mvp,
-  legalStatus: LegalStatus.registeredUrsb,
-  registrationNumber: 'UG-2024-003412',
-  tinNumber: '1000234567',
-  founderEmail: 'founder@kft.ug',
-  kpiTargets: [
-    KpiTarget(
-        id: '1',
-        name: 'Monthly Revenue Target',
-        value: 50000,
-        unit: KpiUnit.usd,
-        targetDate: DateTime(2027, 6, 30)),
-    KpiTarget(
-        id: '2',
-        name: 'Active Users Milestone',
-        value: 10000,
-        unit: KpiUnit.users,
-        targetDate: DateTime(2027, 3, 31)),
-    KpiTarget(
-        id: '3',
-        name: 'Seed Funding Target',
-        value: 500000,
-        unit: KpiUnit.usd),
-  ],
-  goals: [
-    StrategicGoal(
-        id: 'g1',
-        title: 'Complete URSB full compliance submission',
-        horizon: GoalHorizon.shortTerm,
-        achieved: true),
-    StrategicGoal(
-        id: 'g2',
-        title: 'Launch USSD pilot with 500 beta users',
-        horizon: GoalHorizon.shortTerm),
-    StrategicGoal(
-        id: 'g3',
-        title: 'Close seed round (USD 500K)',
-        horizon: GoalHorizon.annual),
-    StrategicGoal(
-        id: 'g4',
-        title: 'Obtain BOU mobile money licence',
-        horizon: GoalHorizon.annual),
-  ],
-  stakeholders: [
-    Stakeholder(
-        id: 's1',
-        name: 'Catalyst Fund',
-        group: StakeholderGroup.investor,
-        role: 'Lead Investor',
-        engagementGoal: 'Seed funding',
-        priority: 1),
-    Stakeholder(
-        id: 's2',
-        name: 'URSB',
-        group: StakeholderGroup.regulator,
-        role: 'Registration Desk',
-        engagementGoal: 'Company incorporation clearance',
-        priority: 1),
-    Stakeholder(
-        id: 's3',
-        name: 'URA',
-        group: StakeholderGroup.regulator,
-        role: 'Tax Desk',
-        engagementGoal: 'TIN & VAT registration',
-        priority: 1),
-    Stakeholder(
-        id: 's4',
-        name: 'BOU',
-        group: StakeholderGroup.regulator,
-        role: 'Mobile Money Licensing',
-        engagementGoal: 'BOU mobile money licence',
-        priority: 2),
-    Stakeholder(
-        id: 's5',
-        name: 'Stanbic Bank Uganda',
-        group: StakeholderGroup.customer,
-        role: 'Banking partner',
-        engagementGoal: 'API integration pilot',
-        priority: 2),
-  ],
-);
-
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 class StartupProfileScreen extends StatefulWidget {
-  const StartupProfileScreen({super.key});
+  final StartupRepository? startupRepository;
+
+  const StartupProfileScreen({super.key, this.startupRepository});
 
   @override
   State<StartupProfileScreen> createState() => _StartupProfileScreenState();
@@ -109,8 +26,16 @@ class StartupProfileScreen extends StatefulWidget {
 
 class _StartupProfileScreenState extends State<StartupProfileScreen>
     with SingleTickerProviderStateMixin {
-  StartupCharter _charter = _demoCharter;
   late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final StartupRepository _repository;
+
+  // ── Loaded state ──────────────────────────────────────────────────────────
+  StartupCharter _charter = StartupCharter.empty();
+  String? _startupId;
+  String? _logoUrl;
+  bool _loading = true;
+  String? _loadError;
+  bool _noStartup = false;
 
   // ── Photo state ───────────────────────────────────────────────────────────
   Uint8List? _photoBytes;
@@ -118,11 +43,10 @@ class _StartupProfileScreenState extends State<StartupProfileScreen>
 
   // ── Status / bio state ────────────────────────────────────────────────────
   String _status = 'Actively Fundraising';
-  final _statusNote = TextEditingController(
-      text: 'Prepping URSB/URA docs & seeking Q1 seed intro.');
+  final _statusNote = TextEditingController();
   bool _editingStatus = false;
-  bool _savingStatus  = false;
-  bool _statusSaved   = false;
+  bool _savingStatus = false;
+  bool _statusSaved = false;
 
   static const _statusOptions = [
     'Actively Fundraising',
@@ -132,28 +56,142 @@ class _StartupProfileScreenState extends State<StartupProfileScreen>
     'Stealth / Not Raising',
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _repository = widget.startupRepository ?? StartupRepository.fromEnv();
+    _load();
+  }
+
+  String _errorMessage(Object error) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['detail'] is String)
+        return data['detail'] as String;
+    }
+    return 'Something went wrong. Please try again.';
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+      _noStartup = false;
+    });
+    try {
+      final data = await _repository.getMyStartup();
+      if (!mounted) return;
+      final statusLabel = data['status_label'] as String?;
+      setState(() {
+        _startupId = data['id'] as String?;
+        _charter = StartupCharter.fromApi(data);
+        _logoUrl = data['logo_url'] as String?;
+        if (statusLabel != null && statusLabel.isNotEmpty)
+          _status = statusLabel;
+        _statusNote.text = (data['status_note'] as String?) ?? '';
+        _photoBytes = null;
+        _loading = false;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      if (error.response?.statusCode == 404) {
+        setState(() {
+          _noStartup = true;
+          _loading = false;
+        });
+      } else {
+        setState(() {
+          _loadError = _errorMessage(error);
+          _loading = false;
+        });
+      }
+    }
+  }
+
   Future<void> _pickPhoto() async {
+    final startupId = _startupId;
+    if (startupId == null) {
+      _snack('Register your startup before adding a photo.');
+      return;
+    }
     final result = await FilePicker.platform.pickFiles(
       type: FileType.image,
       withData: true,
     );
-    if (result != null && result.files.single.bytes != null) {
-      setState(() => _photoBytes = result.files.single.bytes);
-      // TODO: POST multipart to /startups/{id}/logo for MinIO upload
+    final file = result?.files.single;
+    if (file == null || file.bytes == null) return;
+
+    setState(() {
+      _photoBytes = file.bytes;
+      _uploadingPhoto = true;
+    });
+    try {
+      final mime =
+          lookupMimeType(file.name, headerBytes: file.bytes) ?? 'image/png';
+      final updated = await _repository.uploadLogo(
+        startupId: startupId,
+        bytes: file.bytes!,
+        fileName: file.name,
+        mimeType: mime,
+      );
+      if (!mounted) return;
+      setState(() {
+        _logoUrl = updated['logo_url'] as String?;
+        _uploadingPhoto = false;
+      });
+      _snack('Profile photo updated.');
+    } on DioException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _uploadingPhoto = false;
+        _photoBytes = null;
+      });
+      _snack(_errorMessage(error));
     }
   }
 
   Future<void> _saveStatus() async {
+    final startupId = _startupId;
+    if (startupId == null) return;
     setState(() => _savingStatus = true);
-    await Future.delayed(const Duration(milliseconds: 700));
-    if (!mounted) return;
-    setState(() {
-      _savingStatus = false;
-      _editingStatus = false;
-      _statusSaved = true;
-    });
-    Future.delayed(const Duration(seconds: 2),
-        () { if (mounted) setState(() => _statusSaved = false); });
+    try {
+      await _repository.updateStartup(startupId, {
+        'status_label': _status,
+        'status_note': _statusNote.text.trim(),
+      });
+      if (!mounted) return;
+      setState(() {
+        _savingStatus = false;
+        _editingStatus = false;
+        _statusSaved = true;
+      });
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _statusSaved = false);
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      setState(() => _savingStatus = false);
+      _snack(_errorMessage(error));
+    }
+  }
+
+  Future<void> _openCharterEditor() async {
+    await Navigator.of(context).push<StartupCharter>(
+      MaterialPageRoute(
+        builder: (_) => RegisterWizardScreen(
+          initial: _charter,
+          startupId: _startupId,
+        ),
+      ),
+    );
+    await _load();
   }
 
   @override
@@ -165,7 +203,34 @@ class _StartupProfileScreenState extends State<StartupProfileScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    if (_loading) {
+      return const Scaffold(
+        backgroundColor: AppTokens.canvas,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_noStartup) {
+      return _NoStartupView(onRegister: () => context.go('/register'));
+    }
+    if (_loadError != null) {
+      return Scaffold(
+        backgroundColor: AppTokens.canvas,
+        appBar: AppBar(title: const Text('Startup Profile')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.sp24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.cloud_off,
+                  size: 40, color: AppTokens.textDisabled),
+              const SizedBox(height: AppTokens.sp12),
+              Text(_loadError!, textAlign: TextAlign.center),
+              const SizedBox(height: AppTokens.sp16),
+              FilledButton(onPressed: _load, child: const Text('Retry')),
+            ]),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppTokens.canvas,
@@ -173,17 +238,12 @@ class _StartupProfileScreenState extends State<StartupProfileScreen>
         title: const Text('Startup Profile'),
         actions: [
           FilledButton.icon(
-            onPressed: () async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => RegisterWizardScreen(initial: _charter),
-                ),
-              );
-              // In production: reload from API; for demo, charter is unchanged
-            },
+            onPressed: _openCharterEditor,
             icon: const Icon(Icons.edit_outlined, size: 16),
             label: const Text('Edit Charter'),
             style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: AppTokens.brand,
               minimumSize: Size.zero,
               padding: const EdgeInsets.symmetric(
                   horizontal: AppTokens.sp12, vertical: AppTokens.sp8),
@@ -194,9 +254,11 @@ class _StartupProfileScreenState extends State<StartupProfileScreen>
         ],
         bottom: TabBar(
           controller: _tabs,
-          indicatorColor: AppTokens.brand,
-          labelColor: AppTokens.brand,
-          unselectedLabelColor: AppTokens.textSecond,
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white,
+          labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+          unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500),
           tabs: const [
             Tab(text: 'Overview'),
             Tab(text: 'Targets & Goals'),
@@ -211,6 +273,7 @@ class _StartupProfileScreenState extends State<StartupProfileScreen>
             _OverviewTab(
               charter: _charter,
               photoBytes: _photoBytes,
+              logoUrl: _logoUrl,
               onPickPhoto: _pickPhoto,
               uploadingPhoto: _uploadingPhoto,
               status: _status,
@@ -232,11 +295,50 @@ class _StartupProfileScreenState extends State<StartupProfileScreen>
   }
 }
 
+// ── Empty state: no startup yet ───────────────────────────────────────────────
+
+class _NoStartupView extends StatelessWidget {
+  final VoidCallback onRegister;
+  const _NoStartupView({required this.onRegister});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: AppTokens.canvas,
+        appBar: AppBar(title: const Text('Startup Profile')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.sp24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.rocket_launch_outlined,
+                  size: 44, color: AppTokens.textDisabled),
+              const SizedBox(height: AppTokens.sp16),
+              const Text('No startup profile yet',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: AppTokens.sp8),
+              const Text(
+                'Register your startup to unlock compliance routing and '
+                'investor matching.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: AppTokens.textSecond),
+              ),
+              const SizedBox(height: AppTokens.sp20),
+              FilledButton.icon(
+                onPressed: onRegister,
+                icon: const Icon(Icons.add_business_outlined, size: 18),
+                label: const Text('Register Your Startup'),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
 // ── Tab 1: Overview ───────────────────────────────────────────────────────────
 
 class _OverviewTab extends StatelessWidget {
   final StartupCharter charter;
   final Uint8List? photoBytes;
+  final String? logoUrl;
   final VoidCallback onPickPhoto;
   final bool uploadingPhoto;
   final String status;
@@ -252,6 +354,7 @@ class _OverviewTab extends StatelessWidget {
   const _OverviewTab({
     required this.charter,
     required this.photoBytes,
+    required this.logoUrl,
     required this.onPickPhoto,
     required this.uploadingPhoto,
     required this.status,
@@ -267,7 +370,9 @@ class _OverviewTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final resolvedLogo =
+        photoBytes == null ? ApiConstants.resolveMediaUrl(logoUrl) : '';
+    final hasPhoto = photoBytes != null || resolvedLogo.isNotEmpty;
 
     return ListView(
       padding: const EdgeInsets.all(AppTokens.sp16),
@@ -280,7 +385,8 @@ class _OverviewTab extends StatelessWidget {
             borderRadius: AppTokens.card,
             border: Border.all(color: AppTokens.border),
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               // ── Logo / photo ──────────────────────────────────────
               GestureDetector(
@@ -288,7 +394,8 @@ class _OverviewTab extends StatelessWidget {
                 child: Stack(
                   children: [
                     Container(
-                      width: 72, height: 72,
+                      width: 72,
+                      height: 72,
                       decoration: BoxDecoration(
                         color: AppTokens.tintLight,
                         borderRadius: BorderRadius.circular(AppTokens.r16),
@@ -297,22 +404,28 @@ class _OverviewTab extends StatelessWidget {
                             ? DecorationImage(
                                 image: MemoryImage(photoBytes!),
                                 fit: BoxFit.cover)
-                            : null,
+                            : (resolvedLogo.isNotEmpty
+                                ? DecorationImage(
+                                    image: NetworkImage(resolvedLogo),
+                                    fit: BoxFit.cover)
+                                : null),
                       ),
-                      child: photoBytes == null
-                          ? const Icon(Icons.business,
-                              size: 34, color: AppTokens.brand)
-                          : null,
+                      child: hasPhoto
+                          ? null
+                          : const Icon(Icons.business,
+                              size: 34, color: AppTokens.brand),
                     ),
                     Positioned(
-                      bottom: 0, right: 0,
+                      bottom: 0,
+                      right: 0,
                       child: Container(
-                        width: 24, height: 24,
+                        width: 24,
+                        height: 24,
                         decoration: BoxDecoration(
                           color: AppTokens.brand,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                              color: AppTokens.surface, width: 2),
+                          border:
+                              Border.all(color: AppTokens.surface, width: 2),
                         ),
                         child: const Icon(Icons.camera_alt,
                             size: 12, color: Colors.white),
@@ -323,8 +436,7 @@ class _OverviewTab extends StatelessWidget {
                         child: Container(
                           decoration: BoxDecoration(
                             color: Colors.black38,
-                            borderRadius:
-                                BorderRadius.circular(AppTokens.r16),
+                            borderRadius: BorderRadius.circular(AppTokens.r16),
                           ),
                           child: const Center(
                             child: SizedBox.square(
@@ -345,36 +457,36 @@ class _OverviewTab extends StatelessWidget {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(charter.name,
-                      style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppTokens.textPrimary)),
-                  const SizedBox(height: AppTokens.sp4),
-                  Row(children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: AppTokens.sp8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppTokens.tintLight,
-                        borderRadius: AppTokens.chip,
-                      ),
-                      child: Text(status,
+                      Text(charter.name,
                           style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: AppTokens.brand)),
-                    ),
-                    if (!editingStatus) ...[
-                      const SizedBox(width: AppTokens.sp6),
-                      GestureDetector(
-                        onTap: onEditStatus,
-                        child: const Icon(Icons.edit_outlined,
-                            size: 14, color: AppTokens.textSecond),
-                      ),
-                    ],
-                  ]),
-                ]),
+                              color: AppTokens.textPrimary)),
+                      const SizedBox(height: AppTokens.sp4),
+                      Row(children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppTokens.sp8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppTokens.tintLight,
+                            borderRadius: AppTokens.chip,
+                          ),
+                          child: Text(status,
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTokens.brand)),
+                        ),
+                        if (!editingStatus) ...[
+                          const SizedBox(width: AppTokens.sp6),
+                          GestureDetector(
+                            onTap: onEditStatus,
+                            child: const Icon(Icons.edit_outlined,
+                                size: 14, color: AppTokens.textSecond),
+                          ),
+                        ],
+                      ]),
+                    ]),
               ),
             ]),
 
@@ -386,13 +498,15 @@ class _OverviewTab extends StatelessWidget {
 
               // Status dropdown
               DropdownButtonFormField<String>(
-                value: status,
-                decoration: const InputDecoration(
-                    labelText: 'Status', isDense: true),
+                initialValue: status,
+                decoration:
+                    const InputDecoration(labelText: 'Status', isDense: true),
                 items: statusOptions
                     .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                     .toList(),
-                onChanged: (v) { if (v != null) onStatusChanged(v); },
+                onChanged: (v) {
+                  if (v != null) onStatusChanged(v);
+                },
               ),
               const SizedBox(height: AppTokens.sp10),
 
@@ -403,7 +517,8 @@ class _OverviewTab extends StatelessWidget {
                 maxLength: 120,
                 decoration: const InputDecoration(
                   labelText: 'Status note (optional)',
-                  hintText: 'e.g. Prepping URSB/URA docs & seeking Q1 seed intro.',
+                  hintText:
+                      'e.g. Prepping URSB/URA docs & seeking Q1 seed intro.',
                   isDense: true,
                 ),
               ),
@@ -414,8 +529,8 @@ class _OverviewTab extends StatelessWidget {
                 Expanded(
                   child: FilledButton(
                     onPressed: savingStatus ? null : onSaveStatus,
-                    style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 40)),
+                    style:
+                        FilledButton.styleFrom(minimumSize: const Size(0, 40)),
                     child: savingStatus
                         ? const SizedBox.square(
                             dimension: 16,
@@ -430,7 +545,7 @@ class _OverviewTab extends StatelessWidget {
             // ── Saved confirmation ────────────────────────────────────
             if (statusSaved) ...[
               const SizedBox(height: AppTokens.sp10),
-              Row(children: const [
+              const Row(children: [
                 Icon(Icons.check_circle,
                     size: 14, color: AppTokens.statusGreen),
                 SizedBox(width: AppTokens.sp6),
@@ -467,10 +582,12 @@ class _OverviewTab extends StatelessWidget {
             ),
             borderRadius: AppTokens.card,
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(
-                width: 48, height: 48,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: AppTokens.sm,
@@ -483,17 +600,16 @@ class _OverviewTab extends StatelessWidget {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(charter.name,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800)),
-                  if (charter.tagline.isNotEmpty)
-                    Text(charter.tagline,
-                        style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.8),
-                            fontSize: 12)),
-                ]),
+                      Text(charter.name,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800)),
+                      if (charter.tagline.isNotEmpty)
+                        Text(charter.tagline,
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 12)),
+                    ]),
               ),
             ]),
             const SizedBox(height: AppTokens.sp16),
@@ -527,17 +643,18 @@ class _OverviewTab extends StatelessWidget {
           title: 'Charter Summary',
           icon: Icons.bar_chart_outlined,
           children: [
-            _DetailRow('KPI Targets',    '${charter.kpiTargets.length} defined'),
-            _DetailRow('Strategic Goals',
+            _DetailRow('KPI Targets', '${charter.kpiTargets.length} defined'),
+            _DetailRow(
+                'Strategic Goals',
                 '${charter.goals.length} goals · '
-                '${charter.goals.where((g) => g.achieved).length} achieved'),
-            _DetailRow('Stakeholders',   '${charter.stakeholders.length} tagged'),
+                    '${charter.goals.where((g) => g.achieved).length} achieved'),
+            _DetailRow('Stakeholders', '${charter.stakeholders.length} tagged'),
           ],
         ),
         const SizedBox(height: AppTokens.sp12),
 
         // ── Environment ────────────────────────────────────────────────
-        _ProfileCard(
+        const _ProfileCard(
           title: 'Environment',
           icon: Icons.settings_outlined,
           children: [
@@ -559,12 +676,10 @@ class _TargetsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final short = charter.goals
-        .where((g) => g.horizon == GoalHorizon.shortTerm)
-        .toList();
-    final annual = charter.goals
-        .where((g) => g.horizon == GoalHorizon.annual)
-        .toList();
+    final short =
+        charter.goals.where((g) => g.horizon == GoalHorizon.shortTerm).toList();
+    final annual =
+        charter.goals.where((g) => g.horizon == GoalHorizon.annual).toList();
 
     return ListView(
       padding: const EdgeInsets.all(AppTokens.sp16),
@@ -573,7 +688,7 @@ class _TargetsTab extends StatelessWidget {
         _SectionLabel('KPI Targets (${charter.kpiTargets.length})'),
         const SizedBox(height: AppTokens.sp8),
         if (charter.kpiTargets.isEmpty)
-          _EmptyState('No KPI targets defined.',
+          const _EmptyState('No KPI targets defined.',
               'Tap Edit Charter to add measurable targets.'),
         ...charter.kpiTargets.map((k) => _KpiTile(kpi: k)),
         const SizedBox(height: AppTokens.sp20),
@@ -581,16 +696,14 @@ class _TargetsTab extends StatelessWidget {
         // ── Short-term ─────────────────────────────────────────────────
         _SectionLabel('3–6 Month Milestones (${short.length})'),
         const SizedBox(height: AppTokens.sp8),
-        if (short.isEmpty)
-          _EmptyState('No short-term milestones.', ''),
+        if (short.isEmpty) const _EmptyState('No short-term milestones.', ''),
         ...short.map((g) => _GoalTile(goal: g)),
         const SizedBox(height: AppTokens.sp20),
 
         // ── Annual ─────────────────────────────────────────────────────
         _SectionLabel('12-Month Objectives (${annual.length})'),
         const SizedBox(height: AppTokens.sp8),
-        if (annual.isEmpty)
-          _EmptyState('No annual objectives.', ''),
+        if (annual.isEmpty) const _EmptyState('No annual objectives.', ''),
         ...annual.map((g) => _GoalTile(goal: g)),
         const SizedBox(height: AppTokens.sp32),
       ],
@@ -613,7 +726,8 @@ class _KpiTile extends StatelessWidget {
         ),
         child: Row(children: [
           Container(
-            width: 40, height: 40,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               color: AppTokens.tintLight,
               borderRadius: AppTokens.sm,
@@ -622,17 +736,18 @@ class _KpiTile extends StatelessWidget {
           ),
           const SizedBox(width: AppTokens.sp12),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(kpi.name,
                   style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600)),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.textPrimary)),
               Text(
                 '${kpi.value.toStringAsFixed(kpi.value.truncateToDouble() == kpi.value ? 0 : 2)} ${kpi.unit.label}'
                 '${kpi.targetDate != null ? ' · by ${kpi.targetDate!.day}/${kpi.targetDate!.month}/${kpi.targetDate!.year}' : ''}',
-                style: const TextStyle(
-                    fontSize: 12, color: AppTokens.textSecond),
+                style:
+                    const TextStyle(fontSize: 12, color: AppTokens.textSecond),
               ),
             ]),
           ),
@@ -661,9 +776,7 @@ class _GoalTile extends StatelessWidget {
           Icon(
             goal.achieved ? Icons.check_circle : Icons.radio_button_unchecked,
             size: 18,
-            color: goal.achieved
-                ? AppTokens.statusGreen
-                : AppTokens.textSecond,
+            color: goal.achieved ? AppTokens.statusGreen : AppTokens.textSecond,
           ),
           const SizedBox(width: AppTokens.sp10),
           Expanded(
@@ -672,9 +785,10 @@ class _GoalTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: goal.achieved ? AppTokens.statusGreen : AppTokens.textPrimary,
-                decoration:
-                    goal.achieved ? TextDecoration.lineThrough : null,
+                color: goal.achieved
+                    ? AppTokens.statusGreen
+                    : AppTokens.textPrimary,
+                decoration: goal.achieved ? TextDecoration.lineThrough : null,
               ),
             ),
           ),
@@ -699,7 +813,7 @@ class _StakeholdersTab extends StatelessWidget {
       padding: const EdgeInsets.all(AppTokens.sp16),
       children: [
         if (charter.stakeholders.isEmpty)
-          _EmptyState(
+          const _EmptyState(
             'No stakeholders tagged.',
             'Tap Edit Charter to add investors, regulators, and partners.',
           ),
@@ -747,20 +861,24 @@ class _StakeholderTile extends StatelessWidget {
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(
-            width: 10, height: 10,
+            width: 10,
+            height: 10,
             margin: const EdgeInsets.only(top: 4),
-            decoration: BoxDecoration(
-                color: _priorityColor, shape: BoxShape.circle),
+            decoration:
+                BoxDecoration(color: _priorityColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: AppTokens.sp10),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text(s.name,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
+                Flexible(
+                  child: Text(s.name,
+                      style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppTokens.textPrimary)),
+                ),
                 const SizedBox(width: AppTokens.sp8),
                 StatusBadge(
                     label: _priorityLabel,
@@ -774,8 +892,8 @@ class _StakeholderTile extends StatelessWidget {
               if (s.engagementGoal != null) ...[
                 const SizedBox(height: AppTokens.sp4),
                 Row(children: [
-                  const Icon(Icons.arrow_right, size: 14,
-                      color: AppTokens.brand),
+                  const Icon(Icons.arrow_right,
+                      size: 14, color: AppTokens.brand),
                   const SizedBox(width: 2),
                   Expanded(
                     child: Text(s.engagementGoal!,
@@ -837,13 +955,15 @@ class _DetailRow extends StatelessWidget {
           SizedBox(
             width: 130,
             child: Text(label,
-                style: const TextStyle(
-                    fontSize: 12, color: AppTokens.textSecond)),
+                style:
+                    const TextStyle(fontSize: 12, color: AppTokens.textSecond)),
           ),
           Expanded(
             child: Text(value,
                 style: const TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w500)),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppTokens.textPrimary)),
           ),
         ]),
       );
@@ -873,12 +993,12 @@ class _EmptyState extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: AppTokens.sp12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
-              style: const TextStyle(
-                  fontSize: 13, color: AppTokens.textSecond)),
+              style:
+                  const TextStyle(fontSize: 13, color: AppTokens.textSecond)),
           if (subtitle.isNotEmpty)
             Text(subtitle,
-                style: const TextStyle(
-                    fontSize: 12, color: AppTokens.textDisabled)),
+                style:
+                    const TextStyle(fontSize: 12, color: AppTokens.textSecond)),
         ]),
       );
 }
@@ -889,8 +1009,8 @@ class _WhiteChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppTokens.sp10, vertical: 3),
+        padding:
+            const EdgeInsets.symmetric(horizontal: AppTokens.sp10, vertical: 3),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.2),
           borderRadius: AppTokens.chip,

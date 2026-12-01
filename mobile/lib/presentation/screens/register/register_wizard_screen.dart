@@ -15,9 +15,17 @@ const _stepLabels = ['Identity', 'Targets', 'Stakeholders'];
 class RegisterWizardScreen extends StatefulWidget {
   /// When non-null, pre-populates the wizard from an existing charter (edit mode).
   final StartupCharter? initial;
+
+  /// When non-null, edits the existing startup instead of creating a new one.
+  final String? startupId;
   final StartupRepository? startupRepository;
 
-  const RegisterWizardScreen({super.key, this.initial, this.startupRepository});
+  const RegisterWizardScreen({
+    super.key,
+    this.initial,
+    this.startupId,
+    this.startupRepository,
+  });
 
   @override
   State<RegisterWizardScreen> createState() => _RegisterWizardScreenState();
@@ -95,20 +103,27 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
   Future<void> _complete() async {
     setState(() => _saving = true);
     try {
+      final payload = _charter.toApiUpdate();
+
+      // Edit mode: update the existing startup and return the new charter.
+      if (widget.startupId != null) {
+        await _startupRepository.updateStartup(widget.startupId!, payload);
+        if (!mounted) return;
+        Navigator.of(context).pop(_charter);
+        return;
+      }
+
       final startup = await _startupRepository.createStartup(
         name: _charter.name,
         sector: _charter.sector,
-        stage: switch (_charter.stage) {
-          StartupStageReg.idea => 'idea',
-          StartupStageReg.mvp => 'mvp',
-          StartupStageReg.earlyRevenue => 'early',
-          StartupStageReg.growth => 'growth',
-          StartupStageReg.scale => 'scale',
-        },
+        stage: _charter.stage.apiValue,
         description: _charter.tagline.isEmpty ? null : _charter.tagline,
         registrationNumber: _charter.registrationNumber,
       );
-      _createdStartupId = startup['id'] as String;
+      final startupId = startup['id'] as String;
+      // Persist the full charter (KPIs, goals, stakeholders, legal details).
+      await _startupRepository.updateStartup(startupId, payload);
+      _createdStartupId = startupId;
       if (mounted) _showSuccessSheet();
     } on DioException catch (error) {
       if (!mounted) return;
@@ -129,9 +144,9 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
     showModalBottomSheet(
       context: context,
       isDismissible: false,
-      shape: RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.vertical(top: Radius.circular(AppTokens.r24)),
+      shape: const RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
+            top: const Radius.circular(AppTokens.r24)),
       ),
       builder: (_) => _SuccessSheet(
         name: _charter.name,
@@ -240,7 +255,7 @@ class _SuccessSheet extends StatelessWidget {
           Container(
             width: 72,
             height: 72,
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: AppTokens.statusGreenBg,
               shape: BoxShape.circle,
             ),

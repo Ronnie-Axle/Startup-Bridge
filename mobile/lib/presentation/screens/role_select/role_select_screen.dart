@@ -1,15 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
+import 'package:startup_bridge/data/repositories/auth_repository.dart';
 
 enum AppRole { founder, investor }
 
-/// Persisted in-memory for the demo session.
-/// Replace with SharedPreferences write + Provider/Bloc in production.
+/// In-memory role for the current session. The choice is also persisted to the
+/// backend via `PATCH /auth/me` when the user is signed in.
 AppRole currentRole = AppRole.founder;
 
-class RoleSelectScreen extends StatelessWidget {
-  const RoleSelectScreen({super.key});
+class RoleSelectScreen extends StatefulWidget {
+  const RoleSelectScreen({super.key, this.authRepository});
+
+  final AuthRepository? authRepository;
+
+  @override
+  State<RoleSelectScreen> createState() => _RoleSelectScreenState();
+}
+
+class _RoleSelectScreenState extends State<RoleSelectScreen> {
+  late final AuthRepository _authRepository =
+      widget.authRepository ?? AuthRepository.fromEnv();
+
+  /// The card currently persisting the role choice, if any.
+  AppRole? _pending;
+
+  Future<void> _select(AppRole role) async {
+    if (_pending != null) return;
+    setState(() => _pending = role);
+    currentRole = role;
+    try {
+      await _authRepository.updateMe(role: role.name);
+    } catch (_) {
+      // Best-effort — an anonymous/failed call still lets the user proceed.
+    }
+    if (!mounted) return;
+    context.go(role == AppRole.founder ? '/' : '/investor/dashboard');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,10 +92,10 @@ class RoleSelectScreen extends StatelessWidget {
                     subtitle:
                         'Register your startup, track compliance,\nupload documents, and find investors.',
                     color: AppTokens.brand,
-                    onTap: () {
-                      currentRole = AppRole.founder;
-                      context.go('/');
-                    },
+                    loading: _pending == AppRole.founder,
+                    onTap: _pending != null
+                        ? null
+                        : () => _select(AppRole.founder),
                   ),
                   const SizedBox(height: AppTokens.sp16),
 
@@ -79,10 +106,10 @@ class RoleSelectScreen extends StatelessWidget {
                     subtitle:
                         'Discover vetted startups, review pitches,\nand initiate connection requests.',
                     color: const Color(0xFF7C3AED),
-                    onTap: () {
-                      currentRole = AppRole.investor;
-                      context.go('/investor/dashboard');
-                    },
+                    loading: _pending == AppRole.investor,
+                    onTap: _pending != null
+                        ? null
+                        : () => _select(AppRole.investor),
                   ),
                   const SizedBox(height: AppTokens.sp32),
 
@@ -105,7 +132,8 @@ class _RoleCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final Color color;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool loading;
 
   const _RoleCard({
     required this.icon,
@@ -113,6 +141,7 @@ class _RoleCard extends StatelessWidget {
     required this.subtitle,
     required this.color,
     required this.onTap,
+    this.loading = false,
   });
 
   @override
@@ -161,7 +190,14 @@ class _RoleCard extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.arrow_forward_ios, size: 16, color: color),
+          if (loading)
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: color),
+            )
+          else
+            Icon(Icons.arrow_forward_ios, size: 16, color: color),
         ]),
       ),
     );

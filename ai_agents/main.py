@@ -49,7 +49,7 @@ async def analyze_document(req: DocumentAnalysisRequest):
         backend_url = os.environ.get("BACKEND_URL", "http://backend:8000")
         resp = await client.get(
             f"{backend_url}/api/v1/documents/{req.document_id}/download-url",
-            headers={"X-Internal": "true"},
+            headers={"X-Internal-Key": os.environ.get("AI_AGENT_API_KEY", "")},
         )
         resp.raise_for_status()
         download_url = resp.json()["url"]
@@ -70,7 +70,7 @@ async def run_full_analysis(req: StartupAnalysisRequest):
         for doc_ref in req.document_s3_keys:
             resp = await client.get(
                 f"{backend_url}/api/v1/documents/{doc_ref['document_id']}/download-url",
-                headers={"X-Internal": "true"},
+                headers={"X-Internal-Key": os.environ.get("AI_AGENT_API_KEY", "")},
             )
             resp.raise_for_status()
             url = resp.json()["url"]

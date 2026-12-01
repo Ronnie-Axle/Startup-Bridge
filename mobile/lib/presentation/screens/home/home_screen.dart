@@ -1,17 +1,147 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/page_wrapper.dart';
 import 'package:startup_bridge/core/widgets/status_badge.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final String startupId;
+  final StartupRepository? startupRepository;
 
-  const HomeScreen({super.key, this.startupId = 'demo-startup'});
+  const HomeScreen({
+    super.key,
+    this.startupId = '',
+    this.startupRepository,
+  });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final StartupRepository _repository;
+  Map<String, dynamic>? _dashboard;
+  bool _loading = true;
+  String? _loadError;
+  bool _noStartup = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = widget.startupRepository ?? StartupRepository.fromEnv();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+      _noStartup = false;
+    });
+    try {
+      final data = await _repository.getMyDashboard();
+      if (!mounted) return;
+      setState(() {
+        _dashboard = data;
+        _loading = false;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (error.response?.statusCode == 404) {
+          _noStartup = true;
+        } else {
+          final data = error.response?.data;
+          String? detail;
+          if (data is Map && data['detail'] is String) {
+            detail = data['detail'] as String;
+          }
+          _loadError = detail ?? 'Something went wrong. Please try again.';
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(
+        backgroundColor: AppTokens.canvas,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_noStartup) {
+      return Scaffold(
+        backgroundColor: AppTokens.canvas,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.sp24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.rocket_launch_outlined,
+                    size: 48, color: AppTokens.textSecond),
+                const SizedBox(height: AppTokens.sp16),
+                const Text('No startup profile yet',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                const SizedBox(height: AppTokens.sp16),
+                FilledButton(
+                  onPressed: () => context.go('/register'),
+                  child: const Text('Register Your Startup'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (_loadError != null) {
+      return Scaffold(
+        backgroundColor: AppTokens.canvas,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.sp24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off,
+                    size: 48, color: AppTokens.textSecond),
+                const SizedBox(height: AppTokens.sp16),
+                Text(_loadError!, textAlign: TextAlign.center),
+                const SizedBox(height: AppTokens.sp16),
+                FilledButton(
+                  onPressed: _load,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final theme = Theme.of(context);
+    final dashboard = _dashboard ?? const <String, dynamic>{};
+    final startup = (dashboard['startup'] as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final compliance =
+        (dashboard['compliance'] as Map?)?.cast<String, dynamic>() ??
+            const <String, dynamic>{};
+    final activity = dashboard['activity'] as List? ?? const [];
+
+    final startupName = (startup['name'] as String?) ?? 'Your Startup';
+    final resolvedStartupId = (startup['id'] as String?) ?? widget.startupId;
+
+    final readiness = (compliance['readiness'] as num?)?.toDouble() ?? 0.0;
+    final activeFilings = (compliance['active_filings'] as num?)?.toInt() ?? 0;
+    final actionsNeeded = (compliance['actions_needed'] as num?)?.toInt() ?? 0;
+    final status = (compliance['status'] as String?) ?? 'pending';
 
     return Scaffold(
       backgroundColor: AppTokens.canvas,
@@ -42,8 +172,8 @@ class HomeScreen extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.symmetric(
-                  horizontal: AppTokens.pagePad(
-                      MediaQuery.sizeOf(context).width)),
+                  horizontal:
+                      AppTokens.pagePad(MediaQuery.sizeOf(context).width)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -52,19 +182,22 @@ class HomeScreen extends StatelessWidget {
                       style: theme.textTheme.titleMedium
                           ?.copyWith(color: AppTokens.textSecond)),
                   const SizedBox(height: AppTokens.sp4),
-                  Text('Kampala FinTech Ltd',
-                      style: theme.textTheme.headlineSmall),
+                  Text(startupName, style: theme.textTheme.headlineSmall),
                   const SizedBox(height: AppTokens.sp20),
 
                   // ── KPI banner ────────────────────────────────────────
-                  _KpiBanner(),
+                  _KpiBanner(
+                    readiness: readiness,
+                    activeFilings: activeFilings,
+                    actionsNeeded: actionsNeeded,
+                    status: status,
+                  ),
                   const SizedBox(height: AppTokens.sp24),
 
                   // ── Quick actions ─────────────────────────────────────
-                  Text('Quick Actions',
-                      style: theme.textTheme.titleMedium),
+                  Text('Quick Actions', style: theme.textTheme.titleMedium),
                   const SizedBox(height: AppTokens.sp12),
-                  _QuickActionGrid(startupId: startupId),
+                  _QuickActionGrid(startupId: resolvedStartupId),
                   const SizedBox(height: AppTokens.sp24),
 
                   // ── Recent activity ───────────────────────────────────
@@ -75,13 +208,34 @@ class HomeScreen extends StatelessWidget {
                           style: theme.textTheme.titleMedium),
                       TextButton(
                         onPressed: () =>
-                            context.go('/docs?startupId=$startupId'),
+                            context.go('/docs?startupId=$resolvedStartupId'),
                         child: const Text('View all'),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppTokens.sp8),
-                  ..._recent.map((r) => _ActivityTile(item: r)),
+                  if (activity.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppTokens.sp8),
+                      child: Text('No recent activity yet.',
+                          style: TextStyle(
+                              fontSize: 12, color: AppTokens.textSecond)),
+                    )
+                  else
+                    ...activity.map((raw) {
+                      final item = (raw as Map).cast<String, dynamic>();
+                      final (icon, color) =
+                          _activityVisual(item['kind'] as String?);
+                      return _ActivityTile(
+                        item: _ActivityItem(
+                          icon,
+                          color,
+                          (item['title'] as String?) ?? '',
+                          (item['subtitle'] as String?) ?? '',
+                          _datePart(item['at']),
+                        ),
+                      );
+                    }),
                   const SizedBox(height: AppTokens.sp32),
                 ],
               ),
@@ -93,9 +247,43 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
+/// Maps an activity `kind` to its icon and accent colour.
+(IconData, Color) _activityVisual(String? kind) {
+  switch (kind) {
+    case 'document':
+      return (Icons.upload_file, AppTokens.statusGreen);
+    case 'compliance':
+      return (Icons.shield, AppTokens.brand);
+    case 'investor':
+      return (Icons.handshake, const Color(0xFF7C3AED));
+    default:
+      return (Icons.info_outline, AppTokens.brand);
+  }
+}
+
+/// Returns the date portion (before 'T') of an ISO timestamp string.
+String _datePart(dynamic at) {
+  if (at is String && at.isNotEmpty) {
+    return at.split('T').first;
+  }
+  return '';
+}
+
 // ── KPI banner ────────────────────────────────────────────────────────────────
 
 class _KpiBanner extends StatelessWidget {
+  final double readiness;
+  final int activeFilings;
+  final int actionsNeeded;
+  final String status;
+
+  const _KpiBanner({
+    required this.readiness,
+    required this.activeFilings,
+    required this.actionsNeeded,
+    required this.status,
+  });
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -110,17 +298,17 @@ class _KpiBanner extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('Compliance Readiness',
+          const Text('Compliance Readiness',
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.85),
+                  color: Colors.white,
                   fontSize: 13,
                   fontWeight: FontWeight.w500)),
           const Spacer(),
-          StatusBadge.inReview(),
+          StatusBadge.fromStatus(status),
         ]),
         const SizedBox(height: AppTokens.sp12),
-        const Text('68%',
-            style: TextStyle(
+        Text('${(readiness * 100).round()}%',
+            style: const TextStyle(
                 color: Colors.white,
                 fontSize: 36,
                 fontWeight: FontWeight.w800,
@@ -129,19 +317,19 @@ class _KpiBanner extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
-            value: 0.68,
+            value: readiness,
             minHeight: 6,
             backgroundColor: Colors.white.withValues(alpha: 0.25),
-            valueColor:
-                const AlwaysStoppedAnimation<Color>(Colors.white),
+            valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
           ),
         ),
         const SizedBox(height: AppTokens.sp16),
         Row(children: [
-          _KpiChip(icon: Icons.shield, label: '3 Active Filings'),
+          _KpiChip(icon: Icons.shield, label: '$activeFilings Active Filings'),
           const SizedBox(width: AppTokens.sp8),
           _KpiChip(
-              icon: Icons.warning_amber_rounded, label: '2 Actions Needed'),
+              icon: Icons.warning_amber_rounded,
+              label: '$actionsNeeded Actions Needed'),
         ]),
       ]),
     );
@@ -183,10 +371,14 @@ class _QuickActionGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final actions = [
-      _QA(Icons.upload_file, 'Upload Document',    AppTokens.brand,          () => context.go('/docs/upload/$startupId')),
-      _QA(Icons.shield,      'Compliance Status',  AppTokens.statusGreen,    () => context.go('/compliance?startupId=$startupId')),
-      _QA(Icons.business,    'Regulatory Desks',   AppTokens.statusAmber,    () => context.go('/compliance?startupId=$startupId')),
-      _QA(Icons.handshake,   'Investor Matching',  const Color(0xFF7C3AED),  () => context.go('/investors?startupId=$startupId')),
+      _QA(Icons.upload_file, 'Upload Document', AppTokens.brand,
+          () => context.go('/docs/upload/$startupId')),
+      _QA(Icons.shield, 'Compliance Status', AppTokens.statusGreen,
+          () => context.go('/compliance?startupId=$startupId')),
+      _QA(Icons.business, 'Regulatory Desks', AppTokens.statusAmber,
+          () => context.go('/compliance?startupId=$startupId')),
+      _QA(Icons.handshake, 'Investor Matching', const Color(0xFF7C3AED),
+          () => context.go('/investors?startupId=$startupId')),
     ];
 
     return GridView.count(
@@ -228,7 +420,8 @@ class _QACard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 36, height: 36,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   color: qa.color.withValues(alpha: 0.1),
                   borderRadius: AppTokens.sm,
@@ -256,14 +449,8 @@ class _ActivityItem {
   final String title;
   final String subtitle;
   final String time;
-  const _ActivityItem(this.icon, this.color, this.title, this.subtitle, this.time);
+  _ActivityItem(this.icon, this.color, this.title, this.subtitle, this.time);
 }
-
-const _recent = [
-  _ActivityItem(Icons.smart_toy,    AppTokens.brand,       'AI Analysis Complete', 'Business Plan 2026.pdf — 3 desks identified', '2h ago'),
-  _ActivityItem(Icons.upload_file,  AppTokens.statusGreen, 'Document Uploaded',    'Certificate of Incorporation uploaded',       '1d ago'),
-  _ActivityItem(Icons.warning_amber_rounded, AppTokens.statusAmber, 'Action Required', 'NEMA: EIA report missing',                '2d ago'),
-];
 
 class _ActivityTile extends StatelessWidget {
   final _ActivityItem item;
@@ -280,7 +467,8 @@ class _ActivityTile extends StatelessWidget {
         ),
         child: Row(children: [
           Container(
-            width: 36, height: 36,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: item.color.withValues(alpha: 0.1),
               borderRadius: AppTokens.sm,
@@ -304,8 +492,8 @@ class _ActivityTile extends StatelessWidget {
             ),
           ),
           Text(item.time,
-              style: const TextStyle(
-                  fontSize: 11, color: AppTokens.textSecond)),
+              style:
+                  const TextStyle(fontSize: 11, color: AppTokens.textSecond)),
         ]),
       );
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
 import 'package:startup_bridge/core/theme/app_tokens.dart';
 import 'package:startup_bridge/core/widgets/status_badge.dart';
+import 'package:startup_bridge/data/repositories/startup_repository.dart';
 
 const _deskMeta = {
   'URSB': _DeskMeta('Uganda Registration Services Bureau', Icons.business,
@@ -58,39 +60,152 @@ class _DeskMeta {
   const _DeskMeta(this.name, this.icon, this.description, this.requirements);
 }
 
-class DeskDetailScreen extends StatelessWidget {
+class DeskDetailScreen extends StatefulWidget {
   final String deskCode;
   final String startupId;
-  const DeskDetailScreen(
-      {super.key, required this.deskCode, required this.startupId});
+  final StartupRepository? startupRepository;
+
+  const DeskDetailScreen({
+    super.key,
+    required this.deskCode,
+    required this.startupId,
+    this.startupRepository,
+  });
+
+  @override
+  State<DeskDetailScreen> createState() => _DeskDetailScreenState();
+}
+
+class _DeskDetailScreenState extends State<DeskDetailScreen> {
+  late final StartupRepository _startupRepository;
+
+  String _complianceStatus = 'pending';
+  List<Map<String, dynamic>> _checks = [];
+  bool _loading = true;
+  String? _error;
+  String? _startupId;
+
+  String get _id => _startupId ?? widget.startupId;
+
+  @override
+  void initState() {
+    super.initState();
+    _startupRepository =
+        widget.startupRepository ?? StartupRepository.fromEnv();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      _startupId ??= await StartupRepository.resolveCurrentId(widget.startupId);
+      final compliance =
+          await _startupRepository.getComplianceStatus(_id);
+      final checks = await _startupRepository.getChecks(_id);
+      if (!mounted) return;
+      setState(() {
+        _complianceStatus =
+            compliance['compliance_status']?.toString() ?? 'pending';
+        _checks = checks
+            .where((check) =>
+                check['regulatory_desk']?.toString() == widget.deskCode)
+            .toList();
+        _loading = false;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final response = error.response?.data;
+      setState(() {
+        _error = response is Map && response['detail'] is String
+            ? response['detail'] as String
+            : 'Unable to load desk status.';
+        _loading = false;
+      });
+    }
+  }
+
+  /// A requirement counts as submitted when any check for this desk mentions
+  /// it in its details or recommendations (case-insensitive).
+  bool _isSubmitted(String requirement) {
+    final needle = requirement.toLowerCase();
+    return _checks.any((check) {
+      final recommendations =
+          (check['recommendations'] as List<dynamic>? ?? const []);
+      final haystack = [
+        check['details']?.toString() ?? '',
+        ...recommendations.map((r) => r.toString()),
+      ].join(' ').toLowerCase();
+      return haystack.contains(needle);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final meta  = _deskMeta[deskCode];
+    final meta = _deskMeta[widget.deskCode];
     final theme = Theme.of(context);
-    final cs    = theme.colorScheme;
-    final wide  = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
+    final cs = theme.colorScheme;
+    final wide = MediaQuery.sizeOf(context).width >= AppTokens.mobileBreak;
 
     if (meta == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(deskCode)),
+        appBar: AppBar(title: Text(widget.deskCode)),
         body: const Center(child: Text('Unknown regulatory desk.')),
       );
     }
 
-    // Demo — real app loads from API
-    const submittedDocs = <String>['Certificate of Incorporation'];
-    const statusString  = 'in_review';
+    if (_loading) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.deskCode)),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_error != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.deskCode)),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!),
+              const SizedBox(height: AppTokens.sp8),
+              TextButton(onPressed: _load, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final submittedDocs =
+        meta.requirements.where(_isSubmitted).toSet();
+
+    final history = _checks.map((check) {
+      final createdAt = check['created_at']?.toString() ?? '';
+      final date =
+          createdAt.length >= 10 ? createdAt.substring(0, 10) : createdAt;
+      final name = check['check_name']?.toString() ?? '';
+      final event = name.isNotEmpty ? name : (check['details']?.toString() ?? '');
+      final result = check['result']?.toString() ?? '';
+      final (icon, color) = switch (result) {
+        'pass' => (Icons.check_circle, AppTokens.statusCompliant),
+        'fail' => (Icons.error, AppTokens.statusActionRequired),
+        'warning' => (Icons.warning_amber, AppTokens.statusInReview),
+        _ => (Icons.pending, AppTokens.brand),
+      };
+      return _HistoryTile(date: date, event: event, icon: icon, color: color);
+    }).toList();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(deskCode),
+        title: Text(widget.deskCode),
         actions: [
           TextButton.icon(
-            onPressed: () =>
-                context.go('/docs/upload/$startupId'),
-            icon: const Icon(Icons.upload_file, size: 16),
-            label: const Text('Upload'),
+            onPressed: () => context.go('/docs/upload/$_id'),
+            icon: const Icon(Icons.upload_file, size: 16, color: Colors.white),
+            label: const Text('Upload', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -116,7 +231,7 @@ class DeskDetailScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(deskCode,
+                      Text(widget.deskCode,
                           style: theme.textTheme.titleLarge
                               ?.copyWith(fontWeight: FontWeight.w700)),
                       Text(meta.name,
@@ -125,7 +240,7 @@ class DeskDetailScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                StatusBadge.fromStatus(statusString),
+                StatusBadge.fromStatus(_complianceStatus),
               ]),
             ),
           ),
@@ -178,21 +293,21 @@ class DeskDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppTokens.sp12),
                   ...meta.requirements.map((req) {
-                    final done = submittedDocs.contains(req);
+                    final done = _isSubmitted(req);
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
                         done ? Icons.check_circle : Icons.radio_button_unchecked,
                         size: 20,
-                        color: done ? AppTokens.statusCompliant : cs.outline,
+                        color: done
+                            ? AppTokens.statusCompliant
+                            : AppTokens.textSecond,
                       ),
                       title: Text(req,
                           style: TextStyle(
                             fontSize: 13,
-                            color: done
-                                ? cs.onSurface
-                                : cs.onSurface.withValues(alpha: 0.65),
+                            color: AppTokens.textPrimary,
                             decoration:
                                 done ? TextDecoration.lineThrough : null,
                           )),
@@ -200,7 +315,7 @@ class DeskDetailScreen extends StatelessWidget {
                           ? null
                           : TextButton(
                               onPressed: () =>
-                                  context.go('/docs/upload/$startupId'),
+                                  context.go('/docs/upload/$_id'),
                               style: TextButton.styleFrom(
                                 minimumSize: Size.zero,
                                 padding: const EdgeInsets.symmetric(
@@ -228,15 +343,12 @@ class DeskDetailScreen extends StatelessWidget {
                       style: theme.textTheme.labelLarge
                           ?.copyWith(color: cs.onSurfaceVariant)),
                   const SizedBox(height: AppTokens.sp8),
-                  _HistoryTile(
-                      date: '2026-11-20', event: 'Initial AI screening completed',
-                      icon: Icons.smart_toy, color: cs.primary),
-                  _HistoryTile(
-                      date: '2026-11-21', event: 'Certificate of Incorporation uploaded',
-                      icon: Icons.upload_file, color: Colors.green),
-                  _HistoryTile(
-                      date: '2026-11-22', event: 'Sent to regulator for review',
-                      icon: Icons.send, color: Colors.orange),
+                  if (history.isEmpty)
+                    Text('No activity yet.',
+                        style: TextStyle(
+                            fontSize: 13, color: cs.onSurfaceVariant))
+                  else
+                    ...history,
                 ],
               ),
             ),
@@ -245,7 +357,7 @@ class DeskDetailScreen extends StatelessWidget {
 
           // ── Primary CTA ───────────────────────────────────────────────
           FilledButton.icon(
-            onPressed: () => context.go('/docs/upload/$startupId'),
+            onPressed: () => context.go('/docs/upload/$_id'),
             icon: const Icon(Icons.upload_file),
             label: const Text('Upload Required Document'),
           ),

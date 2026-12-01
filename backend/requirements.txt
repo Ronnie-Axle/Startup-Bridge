@@ -8,10 +8,15 @@ sqlalchemy>=2.0.52
 alembic==1.14.0
 asyncpg>=0.32.0           # async PostgreSQL driver
 psycopg2-binary==2.9.13    # sync driver for alembic migrations
+greenlet>=3.0.0           # required by SQLAlchemy's async engine
 
 # Auth & Security
 python-jose[cryptography]==3.4.0
 passlib[bcrypt]==1.7.4
+# passlib 1.7.4's bcrypt backend is incompatible with bcrypt >= 4.1 (its
+# wrap-bug probe passes a >72-byte password, which newer bcrypt rejects with
+# ValueError instead of truncating). Pin to the last compatible release.
+bcrypt==4.0.1
 pydantic>=2.10.0,<3.0.0
 pydantic-settings==2.7.0
 email-validator==2.2.0

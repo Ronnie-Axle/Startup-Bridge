@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 from app.models.document import DocumentType, DocumentStatus
 
@@ -27,7 +27,7 @@ class DocumentOut(BaseModel):
     file_size_bytes: int
     status: DocumentStatus
     ai_summary: Optional[str]
-    ai_flags: Optional[str]
+    ai_flags: Optional[Dict[str, Any]]
     is_verified: bool
     created_at: datetime
     updated_at: datetime
